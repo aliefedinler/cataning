@@ -2,7 +2,7 @@
 
 A browser game about building villages and trading on a small hex island, styled as a living 3D tabletop diorama. The rules follow the classic hex-tile resource trading and building formula. Everything else (names, art, sound) is original.
 
-**Status:** Milestones 1–3 are done. You can play a full game in the browser against bots, or pass-and-play with friends on one device. The island is alive: villagers work every tile, and you can zoom in close to watch them. Zoom all the way in and they stop, turn to you and wave. Smarter bot levels (Milestone 4) and sound come next.
+**Status:** Milestones 1–5 are done. You can play a full game in the browser against bots, or pass-and-play with friends on one device. The island is alive: villagers work every tile, and you can zoom in close to watch them. Zoom all the way in and they stop, turn to you and wave. Bots come in Easy, Medium and Hard; rolls, payouts and building are animated. Sound comes next; online play is Milestone 9.
 
 ## Run it
 
@@ -18,6 +18,7 @@ npm run preview       # serve the production build
 npm run play          # you (P0) against 3 bots in the console
 npm run play -- --auto            # watch 4 bots play a full game
 npm run simulate                  # bot tournament with invariant checks (default 100 games)
+npm run simulate -- --levels hard,medium,easy   # win rate per bot level
 ```
 
 ### Playing in the browser

@@ -4,6 +4,7 @@ import { GameCanvas, type CameraView, type CameraViewRequest, type Pick } from '
 import { DiscardDialog, EmbargoDialog, GameOver, Handoff, Help, Menu, OfferDialog, TradeDialog, VictimDialog, WindfallDialog } from './dialogs';
 import { useGame } from './game';
 import { Actions, Hand, Log, Players, TopBar } from './hud';
+import { RollCenter, TurnBanner, useRollFx } from './juice';
 import { SAVE_KEY, useSession } from './store';
 import { actionForPick, targetsFor } from './targets';
 
@@ -87,6 +88,7 @@ export function GameScreen() {
     return () => clearTimeout(t);
   }, [error, s]);
 
+  const roll = useRollFx(snap ?? null);
   if (!client || !snap) return null;
   const v = snap.view;
   const pieces = { buildings: v.buildings, roads: v.roads, robberHex: v.robberHex };
@@ -104,6 +106,7 @@ export function GameScreen() {
         onPick={onPick}
         hoveredHex={null}
         view={view}
+        roll={roll}
       />
       {!uiHidden && (
         <>
@@ -133,7 +136,9 @@ export function GameScreen() {
               {myMove && !ended && <Actions snap={snap} act={act} viewer={viewer} />}
             </div>
           )}
-          {mode && <div className="mode-hint">Click a glowing spot to place your {mode}. <kbd>Esc</kbd> cancels.</div>}
+          {!uiHidden && <RollCenter snap={snap} name={name} />}
+      {!uiHidden && <TurnBanner snap={snap} viewer={viewer} />}
+      {mode && <div className="mode-hint">Click a glowing spot to place your {mode}. <kbd>Esc</kbd> cancels.</div>}
           {error && (
             <div className="toast" role="alert">
               {error}

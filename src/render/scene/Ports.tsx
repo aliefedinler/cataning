@@ -1,5 +1,7 @@
-import { useEffect, useMemo } from 'react';
-import { CircleGeometry, CylinderGeometry, MeshStandardMaterial } from 'three';
+import { useFrame } from '@react-three/fiber';
+import { useEffect, useMemo, useRef } from 'react';
+import { CircleGeometry, CylinderGeometry, MeshStandardMaterial, Vector3, type Group } from 'three';
+import type { ReactNode } from 'react';
 import type { PortKind } from '../../engine';
 import { buildDockGeometry, signPosition, SIGN_RADIUS } from '../geometry/dock';
 import type { PortLayout } from '../layout';
@@ -11,8 +13,14 @@ const board = new CylinderGeometry(SIGN_RADIUS, SIGN_RADIUS, 0.04, 40).rotateX(M
 const face = new CircleGeometry(SIGN_RADIUS * 0.97, 40);
 /** Face sits 3 mm proud of the board's front (0.02). */
 const FACE_Z = 0.023;
-/** Lean the sign back so its face points up toward the usual camera, not out at the horizon. */
-const LEAN = -0.42;
+/**
+ * The sign tips back to face the camera's height: a little from a low angle,
+ * almost flat from straight above, so the trade stays readable from any view.
+ */
+const LEAN_MIN = 0.25;
+const LEAN_MAX = 1.3;
+const toCam = new Vector3();
+const here = new Vector3();
 const boardMaterial = new MeshStandardMaterial({ color: WOOD_DARK, roughness: 0.85 });
 const dockMaterial = new MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.9 });
 const faceMaterials = new Map<PortKind, MeshStandardMaterial>();
@@ -48,14 +56,27 @@ export function Ports({ ports, shadows }: { ports: PortLayout[]; shadows: boolea
           <group key={p.edgeId}>
             <mesh geometry={docks[i]} material={dockMaterial} castShadow={shadows} receiveShadow={shadows} />
             <YawToCamera position={[s.x, s.y, s.z]}>
-              <group rotation={[LEAN, 0, 0]}>
+              <Lean>
                 <mesh geometry={board} material={boardMaterial} castShadow={shadows} />
                 <mesh geometry={face} material={faceMaterial(p.kind)} position={[0, 0, FACE_Z]} />
-              </group>
+              </Lean>
             </YawToCamera>
           </group>
         );
       })}
     </group>
   );
+}
+
+function Lean({ children }: { children: ReactNode }) {
+  const ref = useRef<Group>(null);
+  useFrame(({ camera }) => {
+    const g = ref.current;
+    if (!g) return;
+    g.getWorldPosition(here);
+    toCam.copy(camera.position).sub(here).normalize();
+    const elevation = Math.asin(Math.max(-1, Math.min(1, toCam.y)));
+    g.rotation.x = -Math.min(LEAN_MAX, Math.max(LEAN_MIN, elevation));
+  });
+  return <group ref={ref}>{children}</group>;
 }

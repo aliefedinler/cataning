@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { constants, RESOURCES, type Action, type DevCard, type PlayerId, type Resource } from '../engine';
 import type { ClientSnapshot } from '../client';
+import { playerColor } from '../render';
 import { Bag, Die, ResourceCard, Swatch } from './components';
 import { can } from './game';
 import { AWARD_NAME, DEV_NAME, DEV_TEXT, ROBBER_NAME } from './names';
@@ -81,7 +82,11 @@ export function Players({ snap, viewer, name, isBot }: { snap: ClientSnapshot; v
         const vp = mine ? v.me!.victoryPoints : p.publicVictoryPoints;
         const hidden = mine ? v.me!.victoryPoints - p.publicVictoryPoints : 0;
         return (
-          <div key={p.id} className={`pcard${p.id === v.currentPlayer ? ' current' : ''}${p.id === snap.actor ? ' acting' : ''}`}>
+          <div
+            key={p.id}
+            className={`pcard${p.id === v.currentPlayer ? ' current' : ''}${p.id === snap.actor ? ' acting' : ''}`}
+            style={{ ['--pc' as string]: `#${playerColor(p.id).toString(16).padStart(6, '0')}` }}
+          >
             <div className="ptop">
               <Swatch p={p.id} />
               <span className="pname">
@@ -89,7 +94,7 @@ export function Players({ snap, viewer, name, isBot }: { snap: ClientSnapshot; v
                 {isBot(p.id) && <small> bot</small>}
                 {p.id === viewer && <small> you</small>}
               </span>
-              <span className="vp" title={hidden ? `${hidden} hidden in your cards` : 'Victory points'}>
+              <span key={vp} className="vp bump" title={hidden ? `${hidden} hidden in your cards` : 'Victory points'}>
                 {vp}
                 {hidden > 0 && <sup>*</sup>}
               </span>

@@ -15,6 +15,7 @@ import { Ports } from './Ports';
 import { Props } from './Props';
 import { Tiles } from './Tiles';
 import { Targets, type Pick, type TargetSet } from './Targets';
+import { RollEffects, type RollFx } from './RollFx';
 import { Tokens } from './Tokens';
 import { Tray } from './Tray';
 import { Villagers } from './Villagers';
@@ -29,13 +30,15 @@ export interface BoardSceneProps {
   /** Legal spots to highlight for the player whose turn it is. */
   targets?: TargetSet | null;
   onPick?: (pick: Pick) => void;
+  /** The last dice roll, to show on the board (token bounce, paying hexes, rising cards). */
+  roll?: RollFx | null;
 }
 
 /**
  * Everything inside the canvas. Reads the board and pieces it is given and
  * reports clicks on legal spots through onPick; it never changes game state.
  */
-export function BoardScene({ board, quality, hoveredHex = null, onHoverHex, pieces, targets, onPick }: BoardSceneProps) {
+export function BoardScene({ board, quality, hoveredHex = null, onHoverHex, pieces, targets, onPick, roll = null }: BoardSceneProps) {
   const q = QUALITY[quality];
   const layout = useMemo(() => boardLayout(board), [board]);
   const centers = useMemo(() => layout.hexes.map((h) => h.center), [layout]);
@@ -61,7 +64,8 @@ export function BoardScene({ board, quality, hoveredHex = null, onHoverHex, piec
       <Tiles hexes={layout.hexes} tiles={board.hexes} subdivisions={q.tileSubdivisions} shadows={q.shadows} onHover={onHoverHex} />
       <Props instances={life.props} shadows={q.shadows} />
       <Villagers actors={life.actors} effects={life.effects} shadows={q.shadows} />
-      <Tokens hexes={layout.hexes} shadows={q.shadows} robberHex={pieces?.robberHex ?? null} />
+      <Tokens hexes={layout.hexes} shadows={q.shadows} robberHex={pieces?.robberHex ?? null} rolled={roll} />
+      <RollEffects fx={roll} hexes={layout.hexes} />
       <Ports ports={layout.ports} shadows={q.shadows} />
       {pieces && <Pieces layout={layout} data={pieces} shadows={q.shadows} />}
       {targets && onPick && <Targets layout={layout} targets={targets} onPick={onPick} />}
