@@ -33,9 +33,10 @@ The game saves after every move. Reloading offers **Continue saved game**.
 | Input | Does |
 |---|---|
 | Click a glowing spot | Place the piece shown (on touch: tap once to preview, again to place) |
-| Drag (one finger on touch) | Orbit |
+| Drag (one finger on touch) | Orbit. Zoomed out you can tilt all the way to straight down; zoomed in the camera eases toward eye level |
 | Right-drag (two fingers on touch) | Pan, kept near the island |
 | Scroll / pinch | Zoom, toward the pointer. Zoom all the way in to watch the villagers; the ones in the middle of the view stop and wave |
+| `T` / `V`, or the buttons under ☰ | Glide to the top-down view / back to the 3/4 table view |
 | `R` / `E` | Roll / end turn |
 | `Esc` | Leave build mode or close a dialog |
 | `H` | Hide or show the whole interface (for screenshots) |

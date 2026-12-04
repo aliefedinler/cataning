@@ -1,56 +1,136 @@
 import { OrbitControls } from '@react-three/drei';
 import { useFrame, useThree } from '@react-three/fiber';
 import { useEffect, useMemo, useRef, type ComponentRef } from 'react';
-import { PerspectiveCamera, Vector3 } from 'three';
+import { PerspectiveCamera, Spherical, Vector3 } from 'three';
 
 /** How far the orbit target may wander from the island center when panning. */
 const PAN_LIMIT = 4.4;
 /** Farthest zoom-out on a wide screen; narrow (portrait) screens may go farther so the whole island fits. */
 const MAX_DISTANCE = 19;
+/** Closest zoom: a villager (0.155 tall) fills a good part of the view. */
+const MIN_DISTANCE = 0.9;
 /** Camera near plane = distance to the orbit target × this, kept within [NEAR_MIN, NEAR_MAX]. */
 const NEAR_PER_DISTANCE = 0.03;
 const NEAR_MIN = 0.02;
 const NEAR_MAX = 0.5;
 /** Default view direction (from target toward camera): a 3/4 tabletop angle. */
 const VIEW_DIR = new Vector3(0, 10.2, 9.4).normalize();
+/** Straight down, nudged a hair toward the player so "up" on screen is the far side of the table. */
+const TOP_DIR = new Vector3(0, 1, 0.0005).normalize();
 /** The orbit target stays on the tile-top plane, so close zooms land on the land, not under it. */
 const TARGET_Y = 0.26;
 const TARGET = new Vector3(0, TARGET_Y, 0.3);
+const TOP_TARGET = new Vector3(0, TARGET_Y, 0);
+/** Seconds for the camera to glide to a preset view. */
+const GLIDE = 0.7;
+
+/**
+ * Tilt limits follow the zoom. From far away any tilt is fine, straight down
+ * included. Close in, a top-down view of a 1.5 cm villager shows only a hat, so
+ * the camera is eased toward eye level (MIN tilt rises), and it may go lower
+ * than from afar (MAX tilt rises) to look across a tile.
+ */
+const tiltLimits = (distance: number): [number, number] => {
+  const near = Math.min(1, Math.max(0, (4.5 - distance) / (4.5 - MIN_DISTANCE))); // 0 far … 1 closest
+  const s = near * near * (3 - 2 * near);
+  return [s * 0.95, 1.22 + s * 0.24];
+};
+
+export type CameraView = 'table' | 'top';
+
+/** A request to move to a preset view; bump `n` to ask again for the same view. */
+export interface CameraViewRequest {
+  kind: CameraView;
+  n: number;
+}
+
+interface Glide {
+  t: number;
+  fromTarget: Vector3;
+  toTarget: Vector3;
+  from: Spherical;
+  to: Spherical;
+}
 
 /**
  * Tabletop camera: orbit, zoom and pan, kept within limits so the diorama
  * stays framed. Zoom goes toward the cursor and close enough to watch a single
  * villager at work. Touch: one finger orbits, two fingers pinch-zoom and pan.
  * Until the player moves the camera, it re-frames the island whenever the
- * window changes shape.
+ * window changes shape. `view` glides to the 3/4 table view or straight down.
  */
-export function CameraRig({ fitRadius }: { fitRadius: number }) {
+export function CameraRig({ fitRadius, view }: { fitRadius: number; view?: CameraViewRequest | undefined }) {
   const ref = useRef<ComponentRef<typeof OrbitControls>>(null);
   const touched = useRef(false);
+  const glide = useRef<Glide | null>(null);
   const camera = useThree((s) => s.camera);
   const size = useThree((s) => s.size);
 
-  const fit = useMemo(
-    () => (camera instanceof PerspectiveCamera ? fitDistance(camera, size.width / size.height, fitRadius) : MAX_DISTANCE),
-    [camera, size.width, size.height, fitRadius],
-  );
+  const fits = useMemo(() => {
+    if (!(camera instanceof PerspectiveCamera)) return { table: MAX_DISTANCE, top: MAX_DISTANCE };
+    const aspect = size.width / size.height;
+    return {
+      table: fitDistance(camera, aspect, fitRadius, TARGET, VIEW_DIR),
+      top: fitDistance(camera, aspect, fitRadius, TOP_TARGET, TOP_DIR),
+    };
+  }, [camera, size.width, size.height, fitRadius]);
 
   useEffect(() => {
     if (touched.current || !(camera instanceof PerspectiveCamera)) return;
-    const d = fit;
-    camera.position.copy(TARGET).addScaledVector(VIEW_DIR, d);
+    camera.position.copy(TARGET).addScaledVector(VIEW_DIR, fits.table);
     camera.lookAt(TARGET);
     ref.current?.target.copy(TARGET);
     ref.current?.update();
-  }, [camera, fit]);
+  }, [camera, fits]);
 
-  // Near plane follows the zoom. A fixed near of 0.02 (needed to stand 0.9 from a villager) leaves
-  // under one depth-buffer step between a sign's face and its board at the default distance, which
-  // shows as flicker while zooming. Scaling near with distance keeps depth precision roughly constant.
-  useFrame(() => {
+  // Glide to a requested preset view.
+  useEffect(() => {
+    const c = ref.current;
+    if (!view || !c) return;
+    const top = view.kind === 'top';
+    const toTarget = (top ? TOP_TARGET : TARGET).clone();
+    const to = new Spherical().setFromVector3(top ? TOP_DIR : VIEW_DIR);
+    to.radius = top ? fits.top : fits.table;
+    const from = new Spherical().setFromVector3(c.object.position.clone().sub(c.target));
+    // Turn the short way round.
+    while (to.theta - from.theta > Math.PI) to.theta -= Math.PI * 2;
+    while (to.theta - from.theta < -Math.PI) to.theta += Math.PI * 2;
+    glide.current = { t: 0, fromTarget: c.target.clone(), toTarget, from, to };
+    // The fit distance now reflects a deliberate choice, so window resizes should re-frame again.
+    touched.current = false;
+  }, [view, fits]);
+
+  const tmp = useMemo(() => ({ s: new Spherical(), v: new Vector3() }), []);
+
+  useFrame((_, dt) => {
     const c = ref.current;
     if (!c || !(camera instanceof PerspectiveCamera)) return;
-    const near = Math.min(NEAR_MAX, Math.max(NEAR_MIN, camera.position.distanceTo(c.target) * NEAR_PER_DISTANCE));
+
+    const g = glide.current;
+    if (g) {
+      g.t = Math.min(1, g.t + dt / GLIDE);
+      const k = g.t * g.t * (3 - 2 * g.t);
+      c.target.lerpVectors(g.fromTarget, g.toTarget, k);
+      tmp.s.set(
+        g.from.radius + (g.to.radius - g.from.radius) * k,
+        g.from.phi + (g.to.phi - g.from.phi) * k,
+        g.from.theta + (g.to.theta - g.from.theta) * k,
+      );
+      camera.position.copy(c.target).add(tmp.v.setFromSpherical(tmp.s));
+      camera.lookAt(c.target);
+      if (g.t >= 1) glide.current = null;
+    }
+
+    const distance = camera.position.distanceTo(c.target);
+    // Tilt limits follow the zoom; skipped mid-glide so the glide is not bent by them.
+    const [minTilt, maxTilt] = g ? [0, Math.PI / 2] : tiltLimits(distance);
+    c.minPolarAngle = minTilt;
+    c.maxPolarAngle = maxTilt;
+
+    // Near plane follows the zoom. A fixed near of 0.02 (needed to stand 0.9 from a villager) leaves
+    // under one depth-buffer step between a sign's face and its board at the default distance, which
+    // shows as flicker while zooming. Scaling near with distance keeps depth precision roughly constant.
+    const near = Math.min(NEAR_MAX, Math.max(NEAR_MIN, distance * NEAR_PER_DISTANCE));
     if (Math.abs(near - camera.near) > camera.near * 0.02) {
       camera.near = near;
       camera.updateProjectionMatrix();
@@ -83,13 +163,14 @@ export function CameraRig({ fitRadius }: { fitRadius: number }) {
       zoomSpeed={0.8}
       panSpeed={0.8}
       screenSpacePanning={false}
-      minDistance={0.9}
-      maxDistance={Math.max(MAX_DISTANCE, fit * 1.15)}
-      minPolarAngle={0.28}
+      minDistance={MIN_DISTANCE}
+      maxDistance={Math.max(MAX_DISTANCE, fits.table * 1.15, fits.top * 1.05)}
+      minPolarAngle={0}
       maxPolarAngle={1.22}
       zoomToCursor
       onStart={() => {
         touched.current = true;
+        glide.current = null; // the player takes over mid-glide
       }}
       onChange={clamp}
     />
@@ -97,10 +178,10 @@ export function CameraRig({ fitRadius }: { fitRadius: number }) {
 }
 
 /**
- * Smallest camera distance (along VIEW_DIR) at which a circle of `radius` on the
- * table, plus some height, fits inside the view with a small margin.
+ * Smallest camera distance (along `dir` from `target`) at which a circle of
+ * `radius` on the table, plus some height, fits inside the view with a small margin.
  */
-function fitDistance(base: PerspectiveCamera, aspect: number, radius: number): number {
+function fitDistance(base: PerspectiveCamera, aspect: number, radius: number, target: Vector3, dir: Vector3): number {
   const cam = base.clone();
   cam.aspect = aspect;
   cam.updateProjectionMatrix();
@@ -110,8 +191,8 @@ function fitDistance(base: PerspectiveCamera, aspect: number, radius: number): n
     for (const y of [0, 0.6]) points.push(new Vector3(Math.cos(a) * radius, y, Math.sin(a) * radius));
   }
   const fits = (d: number) => {
-    cam.position.copy(TARGET).addScaledVector(VIEW_DIR, d);
-    cam.lookAt(TARGET);
+    cam.position.copy(target).addScaledVector(dir, d);
+    cam.lookAt(target);
     cam.updateMatrixWorld();
     return points.every((p) => {
       const v = p.clone().project(cam);

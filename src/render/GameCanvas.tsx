@@ -3,7 +3,7 @@ import { lazy, Suspense } from 'react';
 import { NeutralToneMapping } from 'three';
 import { QUALITY } from './quality';
 import { BoardScene, type BoardSceneProps } from './scene/BoardScene';
-import { CameraRig } from './scene/CameraRig';
+import { CameraRig, type CameraViewRequest } from './scene/CameraRig';
 
 // Post-processing is ~90 KB gzipped. Load it after the board is on screen, and never on Low.
 const Effects = lazy(() => import('./scene/Effects').then((m) => ({ default: m.Effects })));
@@ -12,7 +12,7 @@ const Effects = lazy(() => import('./scene/Effects').then((m) => ({ default: m.E
  * The 3D view. The render layer only reads game data passed in as props;
  * it never imports UI state and never changes rules.
  */
-export function GameCanvas(props: BoardSceneProps) {
+export function GameCanvas({ view, ...props }: BoardSceneProps & { view?: CameraViewRequest }) {
   const q = QUALITY[props.quality];
   return (
     // Remount on quality change: shadow maps and MSAA are set when the context is created.
@@ -30,7 +30,7 @@ export function GameCanvas(props: BoardSceneProps) {
       onPointerMissed={() => props.onHoverHex?.(null)}
     >
       <BoardScene {...props} />
-      <CameraRig fitRadius={4.75} />
+      <CameraRig fitRadius={4.75} view={view} />
       {q.post !== 'none' && (
         <Suspense fallback={null}>
           <Effects post={q.post} />

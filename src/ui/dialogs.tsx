@@ -420,8 +420,8 @@ export function Help() {
           replace your settlements.
         </p>
         <p className="muted small">
-          Camera: drag to orbit, scroll or pinch to zoom (zoom right in to watch the villagers), right-drag or two fingers to pan. Keys: R roll, E end turn, Esc
-          cancel, H hide interface.
+          Camera: drag to orbit, scroll or pinch to zoom (zoom right in to watch the villagers), right-drag or two fingers to pan. The buttons under the menu jump to the top-down view and back to the table view. Keys: R
+          roll, E end turn, T top view, V table view, Esc cancel, H hide interface.
         </p>
       </div>
     </Modal>

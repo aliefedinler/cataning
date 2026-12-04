@@ -179,6 +179,7 @@ kbd {
 .mode-hint,
 .toast,
 .menu-btn,
+.view-btns button,
 .reopen {
   background: var(--paper);
   border: 1px solid var(--line);
@@ -818,4 +819,33 @@ kbd {
     width: 40px;
     height: 50px;
   }
+}
+
+/* Camera presets, under the menu button */
+.view-btns {
+  position: fixed;
+  top: calc(max(10px, env(safe-area-inset-top)) + 50px);
+  left: max(10px, env(safe-area-inset-left));
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.view-btns button {
+  width: 42px;
+  height: 42px;
+  border-radius: 12px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+}
+
+.view-btns svg {
+  width: 22px;
+  height: 22px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linejoin: round;
+  stroke-linecap: round;
 }
