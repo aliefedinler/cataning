@@ -1042,3 +1042,18 @@ kbd {
     animation-duration: 0.01s;
   }
 }
+
+/* Sound controls in the menu */
+.sound-row input[type='range'] {
+  accent-color: var(--accent, #b4643c);
+}
+.menu .check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  color: var(--muted);
+}
+.view-btns button[aria-pressed='true'] {
+  color: var(--muted);
+}

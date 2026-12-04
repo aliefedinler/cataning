@@ -18,6 +18,7 @@ import {
 } from 'three';
 import { groundY, PERSON_HEIGHT, yawToward, type Actor, type Effect } from '../actors';
 import { hash2 } from '../noise';
+import { addStock, crossed, STOCK_MAX, stockFor, type Stocks, type TileStock } from '../stock';
 
 /**
  * Animated inhabitants. Every figure is a small hierarchy of joints (Object3D)
@@ -65,6 +66,8 @@ const WHEAT_TIP = 0xd9a441;
 const WICKER = 0x9a7046;
 const CLAY = 0xb5603a;
 const BRICK = 0xa8513a;
+/** Unfired (green) bricks: paler, duller clay. */
+const GREEN_BRICK = 0xc8885e;
 const WOOL = 0xf3efe4;
 const SHEEP_FACE = 0x35302d;
 
@@ -465,7 +468,7 @@ interface Puppet {
   rope?: { obj: Object3D; from: Vector3; to: () => Vector3 };
 }
 
-function buildPuppet(a: Actor, i: number): Puppet {
+function buildPuppet(a: Actor, i: number, stocks: Stocks): Puppet {
   const rig = new Rig();
   const root = new Object3D();
   root.position.set(a.x, a.y, a.z);
@@ -476,6 +479,15 @@ function buildPuppet(a: Actor, i: number): Puppet {
   root.add(body);
   const stance = rig.joint(body, [0, 0, 0]);
   const look = lookFor(a, i);
+  // The tile's stockpile this figure adds to (a throwaway one for figures with no tile).
+  const stock: TileStock = a.hex !== undefined ? stockFor(stocks, a.hex) : { n: 0, drying: 0, takenRoll: -1 };
+  /** Work clock at the previous frame, to spot the moments work completes. */
+  let prevT: number | null = null;
+  const since = (t: number): number => {
+    const p = prevT ?? t;
+    prevT = t;
+    return p;
+  };
   const make = (pose: Puppet['pose'], extra: Partial<Puppet> = {}): Puppet => ({
     rig,
     root,
@@ -560,10 +572,21 @@ function buildPuppet(a: Actor, i: number): Puppet {
       rig.part(basket, 'cyl', 0x7a5432, [0, 0.215, 0], [0.33, 0.025, 0.33]); // rim
       rig.part(basket, 'cyl', WHEAT, [0, 0.2, 0], [0.27, 0.05, 0.27]);
       for (let k = 0; k < 3; k++) rig.part(basket, 'cone', WHEAT_TIP, [-0.06 + k * 0.06, 0.27, (k % 2) * 0.05 - 0.02], [0.05, 0.12, 0.05], [0.2 * (k - 1), 0, 0.3 * (1 - k)]);
+      // Bound sheaves stood up in a stook beside the basket: one more for every third armful.
+      const stook = Array.from({ length: 9 }, (_, n) => {
+        const j = rig.joint(body, [0.72 + (n % 3) * 0.1, 0, 0.0 + Math.floor(n / 3) * 0.1], [((n % 3) - 1) * 0.12, 0, (Math.floor(n / 3) - 1) * 0.12]);
+        return [
+          rig.part(j, 'cyl', WHEAT, [0, 0.12, 0], [0.07, 0.24, 0.07]),
+          rig.part(j, 'cyl', WHEAT_TIP, [0, 0.14, 0], [0.078, 0.025, 0.078]),
+          rig.part(j, 'cone', WHEAT_TIP, [0, 0.28, 0], [0.1, 0.09, 0.08], [Math.PI, 0, 0]),
+        ];
+      });
       const ground = new Vector3(-0.1, 0.05, 0.36);
       const over = new Vector3(0.33, 0.36, 0.14);
       const hang = new Vector3();
       return make((t, k, cam, wt) => {
+        if (crossed(since(t), t, 10.8, 2.6) > 0) addStock(stock);
+        stook.forEach((ps, n) => show(ps, n < stock.n));
         const c = (t / 3.6) % 1;
         // Bend and pick (0–.42), rise and turn to the basket (.42–.6), drop it in, turn back.
         const bend = c < 0.28 ? ease(c / 0.28) : c < 0.42 ? 1 : c < 0.6 ? 1 - ease((c - 0.42) / 0.18) : 0;
@@ -610,10 +633,19 @@ function buildPuppet(a: Actor, i: number): Puppet {
       ] as const) {
         rig.part(body, 'ball', WOOL, [x, 0.03, z], [0.16, 0.07, 0.12]);
       }
+      // A basket on her right fills with fleece as she clips.
+      const woolBasket = rig.joint(body, [-0.4, 0, 0.05]);
+      rig.part(woolBasket, 'skirt', WICKER, [0, 0.1, 0], [0.34, 0.2, 0.34], [Math.PI, 0, 0]);
+      rig.part(woolBasket, 'cyl', 0x7a5432, [0, 0.2, 0], [0.35, 0.025, 0.35]);
+      const fleece = Array.from({ length: 9 }, (_, n) =>
+        rig.part(woolBasket, 'ball', WOOL, [((n % 3) - 1) * 0.09, 0.17 + Math.floor(n / 3) * 0.06, ((Math.floor(n / 3) % 2) - 0.5) * 0.08], [0.13, 0.09, 0.12]),
+      );
       // The sheep stands about half a body-length ahead (placeActors puts her at its side).
       const cut = new Vector3();
       const hold = new Vector3();
       return make((t, k, cam, wt) => {
+        if (crossed(since(t), t, 12, 3) > 0) addStock(stock);
+        fleece.forEach((p, n) => (p.visible = n < stock.n));
         const along = Math.sin(t * 0.7) * 0.12;
         b.hips.rotation.set(0.05, 0, 0);
         b.waist.rotation.set(0.62, 0, 0);
@@ -636,45 +668,60 @@ function buildPuppet(a: Actor, i: number): Puppet {
     case 'brickCarrier': {
       const b = person(rig, stance, { ...look, hat: 'cap', rolled: true });
       const load = rig.joint(b.waist, [0, 0.1, 0.2]);
-      const bricks = [0, 1, 2].map((k) => rig.part(load, 'box', BRICK, [(k % 2) * 0.016 - 0.008, 0.035 + k * 0.066, 0], [0.22, 0.06, 0.11]));
-      const from = new Vector3(a.to!.x, a.to!.y, a.to!.z); // the brick stack
-      const door = new Vector3(a.x, a.y, a.z);
+      const brick = (color: number) => [0, 1, 2].map((k) => rig.part(load, 'box', color, [(k % 2) * 0.016 - 0.008, 0.035 + k * 0.066, 0], [0.22, 0.06, 0.11]));
+      const green = brick(GREEN_BRICK);
+      const fired = brick(BRICK);
       const gr = a.ground;
+      // His round: drying rows (pick up green bricks), kiln door (load them, take fired ones out),
+      // the finished stack (set them down), and back. Walking speed is steady; work stops pause.
+      const route = (a.route ?? [a, a.to ?? a]).map((p) => new Vector3(p.x, p.y, p.z));
+      const stops = a.stops ?? [{ at: 0, yaw: a.yaw }];
+      const SPEED = 0.085;
+      const PAUSE = [1.6, 2.6, 1.5];
+      const segs: { t0: number; dur: number; walk: boolean; from: Vector3; to: Vector3; stop: number }[] = [];
+      let T = 0;
+      route.forEach((p, idx) => {
+        const si = stops.findIndex((st) => st.at === idx);
+        if (si >= 0) {
+          segs.push({ t0: T, dur: PAUSE[si] ?? 1.5, walk: false, from: p, to: p, stop: si });
+          T += PAUSE[si] ?? 1.5;
+        }
+        const next = route[(idx + 1) % route.length]!;
+        const dur = Math.max(0.25, Math.hypot(next.x - p.x, next.z - p.z) / SPEED);
+        segs.push({ t0: T, dur, walk: true, from: p, to: next, stop: -1 });
+        T += dur;
+      });
+      const mid = (si: number) => {
+        const sg = segs.find((x) => x.stop === si);
+        return sg ? sg.t0 + sg.dur * 0.5 : 0;
+      };
+      const [m0, m1, m2] = [mid(0), mid(1), mid(2)];
       const pos = new Vector3();
       const loadWork = new Vector3(0, 0.1, 0.2);
       const loadRest = new Vector3(0.17, 0.08, 0.12); // cradled on the left arm
       const low = new Vector3();
       return make((t, k, cam, wt) => {
-        // 0–.15 load at the stack, .15–.5 walk to the kiln, .5–.62 feed the kiln, .62–1 walk back.
-        const c = (t / 9) % 1;
-        let along: number;
-        let carrying: boolean;
-        let walking = true;
-        if (c < 0.15) {
-          along = 0;
-          carrying = c > 0.08;
-          walking = false;
-        } else if (c < 0.5) {
-          along = (c - 0.15) / 0.35;
-          carrying = true;
-        } else if (c < 0.62) {
-          along = 1;
-          carrying = c < 0.57;
-          walking = false;
-        } else {
-          along = 1 - (c - 0.62) / 0.38;
-          carrying = false;
-        }
-        pos.lerpVectors(from, door, ease(along));
-        const toKiln = c < 0.62;
-        const dx = (door.x - from.x) * (toKiln ? 1 : -1);
-        const dz = (door.z - from.z) * (toKiln ? 1 : -1);
-        root.rotation.y = c < 0.15 ? yawToward({ x: from.x - door.x, z: from.z - door.z }) : yawToward({ x: dx, z: dz });
+        const prev = since(t);
+        // Green bricks leave the drying rows; a round's worth of fired bricks joins the stack.
+        if (crossed(prev, t, T, m0) > 0) stock.drying = Math.max(0, stock.drying - 3);
+        if (crossed(prev, t, T, m2) > 0) addStock(stock);
+        const c = ((t % T) + T) % T;
+        const seg = segs.find((x) => c >= x.t0 && c < x.t0 + x.dur) ?? segs[0]!;
+        const u = (c - seg.t0) / seg.dur;
+        const walking = seg.walk;
+        pos.lerpVectors(seg.from, seg.to, walking ? u : 0);
+        root.rotation.y = walking ? yawToward({ x: seg.to.x - seg.from.x, z: seg.to.z - seg.from.z }) : stops[seg.stop]!.yaw;
+        const carryGreen = c >= m0 && c < m1;
+        const carryFired = c >= m1 && c < m2;
+        const carrying = carryGreen || carryFired;
+        show(green, carryGreen);
+        show(fired, carryFired);
         const step = t * 9;
         const bob = walking ? Math.abs(Math.sin(step)) * 0.004 * (1 - k) : 0;
         root.position.set(pos.x, groundY(gr.terrain, gr.seed, gr.center, pos.x, pos.z) + bob, pos.z);
-        show(bricks, carrying);
         const sw = Math.sin(step) * 0.45;
+        // At a stop he crouches in the middle of it (picking up, loading, setting down).
+        const bend = walking ? 0 : Math.sin(clamp((u - 0.15) / 0.7, 0, 1) * Math.PI);
         if (walking) {
           // Legs swing; the knee folds while the foot comes forward.
           b.legs[0]!.hip.rotation.set(sw, 0, 0);
@@ -683,33 +730,50 @@ function buildPuppet(a: Actor, i: number): Puppet {
           b.legs[1]!.knee.rotation.set(0.8 * Math.max(0, Math.cos(step)), 0, 0);
           b.waist.rotation.set(0.05, 0, 0);
           stance.position.y = 0;
-          // Arms swing against the legs.
           b.R.shoulder.rotation.set(-sw * 0.8, 0, -0.05);
           b.L.shoulder.rotation.set(sw * 0.8, 0, 0.05);
           b.R.elbow.rotation.set(-0.3, 0, 0);
           b.L.elbow.rotation.set(-0.3, 0, 0);
         } else {
           for (const l of b.legs) {
-            l.hip.rotation.set(-0.35, 0, 0);
-            l.knee.rotation.set(0.55, 0, 0);
+            l.hip.rotation.set(-0.35 * bend, 0, 0);
+            l.knee.rotation.set(0.6 * bend, 0, 0);
           }
-          b.waist.rotation.set(0.6, 0, 0);
-          stance.position.y = -0.03;
+          b.waist.rotation.set(0.1 + 0.55 * bend, 0, 0);
+          stance.position.y = -0.035 * bend;
         }
         stand(b, k);
         turnTo(stance, root, cam, 1, k);
         load.position.lerpVectors(loadWork, loadRest, k);
         root.updateMatrixWorld(true);
-        if (carrying) {
+        if (carrying && (walking || bend < 0.5)) {
           reach(b.L, load.localToWorld(_g.set(0.1, 0.01, 0)), reachy(b.L));
           reach(b.R, load.localToWorld(_g.set(-0.1, 0.01, 0)), reachy(b.R));
         } else if (!walking) {
-          reach(b.L, stance.localToWorld(low.set(0.1, 0.22, 0.36)), reachy(b.L));
-          reach(b.R, stance.localToWorld(low.set(-0.1, 0.22, 0.36)), reachy(b.R));
+          reach(b.L, stance.localToWorld(low.set(0.1, lerp(0.42, 0.2, bend), 0.36)), reachy(b.L));
+          reach(b.R, stance.localToWorld(low.set(-0.1, lerp(0.42, 0.2, bend), 0.36)), reachy(b.R));
         }
         greet(b.R, k, wt);
         if (!carrying) greet(b.L, k, null);
         lookAt(b.neck, cam, k);
+      });
+    }
+
+    case 'brickStack': {
+      // Fired bricks on a pallet, laid in crossed courses. Payouts take from the top.
+      rig.part(body, 'box', DARK_WOOD, [0, 0.02, 0], [0.46, 0.04, 0.46]);
+      const SLOTS = 12;
+      const slots = Array.from({ length: SLOTS }, (_, n) => {
+        const layer = Math.floor(n / 3);
+        const j = (n % 3) - 1;
+        const y = 0.07 + layer * 0.064;
+        return layer % 2 === 0
+          ? rig.part(body, 'box', n % 4 === 1 ? 0xb45c40 : BRICK, [0, y, j * 0.125], [0.36, 0.06, 0.115])
+          : rig.part(body, 'box', n % 4 === 2 ? 0x9c4a34 : BRICK, [j * 0.125, y, 0], [0.115, 0.06, 0.36]);
+      });
+      return make(() => {
+        const shown = Math.round((Math.min(stock.n, STOCK_MAX) / STOCK_MAX) * SLOTS);
+        slots.forEach((p, n) => (p.visible = n < shown));
       });
     }
 
@@ -729,11 +793,18 @@ function buildPuppet(a: Actor, i: number): Puppet {
       for (const x of [-0.14, 0.14]) rig.part(mold, 'box', WOOD, [x, 0, 0], [0.022, 0.05, 0.16]);
       const fill = rig.part(mold, 'box', CLAY, [0, 0.0, 0], [0.26, 0.045, 0.12]);
       // Green bricks drying on his right (the clay pit is on his left), and a water bucket.
-      for (let k = 0; k < 4; k++) rig.part(body, 'box', 0xc0663f, [-0.5 - (k % 2) * 0.17, 0.035, 0.12 - Math.floor(k / 2) * 0.27], [0.13, 0.07, 0.24]);
+      // A row grows with every brick he turns out and shrinks when the carrier collects.
+      const drying = Array.from({ length: 6 }, (_, k) =>
+        rig.part(body, 'box', GREEN_BRICK, [-0.5 - (k % 2) * 0.17, 0.035, 0.12 - Math.floor(k / 2) * 0.27], [0.13, 0.07, 0.24]),
+      );
       rig.part(body, 'cyl', DARK_WOOD, [-0.36, 0.08, 0.46], [0.17, 0.16, 0.17]);
       rig.part(body, 'cyl', 0x6f8fa8, [-0.36, 0.155, 0.46], [0.14, 0.01, 0.14]);
       const target = new Vector3();
       return make((t, k, cam, wt) => {
+        const prev = since(t);
+        // Every second pressing turns out a brick to dry.
+        if (crossed(prev, t, 5.2, 2.5) > 0) stock.drying = Math.min(drying.length, stock.drying + 1);
+        drying.forEach((p, n) => (p.visible = n < stock.drying));
         const c = (t / 2.6) % 1;
         // Press the clay down with both hands, then smooth the top with the right.
         const press = c < 0.5 ? Math.sin((c / 0.5) * Math.PI) : 0;
@@ -768,8 +839,13 @@ function buildPuppet(a: Actor, i: number): Puppet {
         [0.13, -0.16],
       ] as const)
         rig.part(cart, 'cyl', 0x2b2b2b, [x, 0.08, z], [0.13, 0.04, 0.13], [Math.PI / 2, 0, 0]);
-      for (let k = 0; k < 4; k++) rig.part(cart, 'ball', 0x8d8a84, [-0.1 + (k % 2) * 0.18, 0.36, -0.06 + Math.floor(k / 2) * 0.12], [0.16, 0.13, 0.15]);
+      // Ore in the cart: a lump every few blows, taken away when the tile pays out.
+      const ore = Array.from({ length: 9 }, (_, n) =>
+        rig.part(cart, 'ball', n % 3 === 1 ? 0x6f7a86 : 0x8d8a84, [-0.11 + (n % 3) * 0.11, 0.35 + Math.floor(n / 6) * 0.08, -0.06 + (Math.floor(n / 3) % 2) * 0.12], [0.14, 0.12, 0.13]),
+      );
       return make((t, k, cam, wt) => {
+        if (crossed(since(t), t, 10.8, 0.2) > 0) addStock(stock);
+        ore.forEach((p, n) => (p.visible = n < stock.n));
         const u = chop((t / 1.35) % 1);
         swingTool(tool, u, 0, 0.31, [-0.1, 2.05], [-0.75, 1.95]);
         b.waist.rotation.set(lerp(-0.08, 0.42, u), 0, 0);
@@ -849,11 +925,13 @@ function buildPuppet(a: Actor, i: number): Puppet {
         const face = rig.part(pivot, 'box', 0xe2c79a, [-s * 0.084, 0.085, 0], [0.004, 0.16, 0.15]);
         return { pivot, s, parts: [half, face] };
       });
-      // Split wood stacked to his left.
-      for (let k = 0; k < 5; k++) {
-        rig.part(body, 'cyl', 0xc49a63, [0.48 + (k % 3) * 0.1, 0.045 + Math.floor(k / 3) * 0.085, 0.22], [0.085, 0.3, 0.09], [Math.PI / 2, 0, 0]);
-      }
+      // Split wood stacked to his left: it grows by one piece for every six logs he splits.
+      const woodpile = Array.from({ length: 9 }, (_, n) =>
+        rig.part(body, 'cyl', n % 2 ? 0xb88c58 : 0xc49a63, [0.48 + (n % 3) * 0.1 + (Math.floor(n / 3) % 2) * 0.05, 0.045 + Math.floor(n / 3) * 0.085, 0.22], [0.085, 0.3, 0.09], [Math.PI / 2, 0, 0]),
+      );
       return make((t, k, cam, wt) => {
+        if (crossed(since(t), t, 10.8, 1.0) > 0) addStock(stock);
+        woodpile.forEach((p, n) => (p.visible = n < stock.n));
         const c = (t / 1.8) % 1;
         const u = chop(c);
         swingTool(tool, u, 0, 0.31, [-0.1, 1.9], [-0.75, 1.75]);
@@ -1034,9 +1112,9 @@ const PUFFS = 5;
 const ATTN_NEAR = 1.15;
 const ATTN_FAR = 1.5;
 
-export function Villagers({ actors, effects, shadows }: { actors: Actor[]; effects: Effect[]; shadows: boolean }) {
+export function Villagers({ actors, effects, shadows, stocks }: { actors: Actor[]; effects: Effect[]; shadows: boolean; stocks: Stocks }) {
   const built = useMemo(() => {
-    const puppets = actors.map(buildPuppet);
+    const puppets = actors.map((a, i) => buildPuppet(a, i, stocks));
     const batches = new Map<Prim, { obj: Object3D; color: number }[]>();
     for (const p of puppets) {
       for (const part of p.rig.parts) {
@@ -1062,7 +1140,7 @@ export function Villagers({ actors, effects, shadows }: { actors: Actor[]; effec
     fire.frustumCulled = false;
     smoke.frustumCulled = false;
     return { puppets, meshes, fire, smoke };
-  }, [actors, effects]);
+  }, [actors, effects, stocks]);
 
   useEffect(() => {
     // Dev-only: lets the console inspect the figures. Stripped from production builds.

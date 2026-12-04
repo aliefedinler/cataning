@@ -2,7 +2,7 @@
 
 A browser game about building villages and trading on a small hex island, styled as a living 3D tabletop diorama. The rules follow the classic hex-tile resource trading and building formula. Everything else (names, art, sound) is original.
 
-**Status:** Milestones 1–5 are done. You can play a full game in the browser against bots, or pass-and-play with friends on one device. The island is alive: villagers work every tile, and you can zoom in close to watch them. Zoom all the way in and they stop, turn to you and wave. Bots come in Easy, Medium and Hard; rolls, payouts and building are animated. Sound comes next; online play is Milestone 9.
+**Status:** Milestones 1–5 and 7 (sound) are done. You can play a full game in the browser against bots, or pass-and-play with friends on one device. The island is alive: villagers work every tile, and you can zoom in close to watch them. Zoom all the way in and they stop, turn to you and wave. Bots come in Easy, Medium and Hard; rolls, payouts and building are animated and have sound. Online play is Milestone 9.
 
 ## Run it
 
@@ -41,11 +41,14 @@ The game saves after every move. Reloading offers **Continue saved game**.
 | `R` / `E` | Roll / end turn |
 | `Esc` | Leave build mode or close a dialog |
 | `H` | Hide or show the whole interface (for screenshots) |
-| ☰ menu | Rules help, quality, new game |
+| `M`, or the speaker button | Sound on / off. Volume and the waves-and-birds ambience are in the ☰ menu |
+| ☰ menu | Rules help, quality, sound, new game |
 
 **Trading.** *With the bank:* pick what you give and what you get; your best rate (4:1, 3:1 or 2:1 through your ports) is used. *With players:* set what you give and want, **Offer to everyone**, then pick who to trade with among those who accept. Bots answer in a second or two. If everyone says no, the offer is taken down so you can keep building. When a bot offers you something you can't pay for, the offer passes by itself after a moment.
 
 **Who lives on the island.** Fields: a harvester with a scythe and a gatherer bundling wheat. Pasture: a grandmother shearing a sheep. Hills: a brick molder at the clay pit and a carrier taking bricks into a burning kiln. Mountains: a miner hanging from a rope on the peak and another at the mine with an ore cart. Forest: a woodcutter splitting logs. Desert: a camel on its rounds. Low quality keeps one worker per tile.
+
+**Their work piles up, and the dice take it.** Each tile keeps its finished goods where you can see them: split wood beside the woodcutter, ore in the miner's cart, sheaves stood up by the gatherer, fleece in the shearer's basket, fired bricks on a pallet by the kiln. On the hills it is a real chain: the molder presses green bricks and lays them out to dry, the carrier picks them up, loads them into the kiln, takes fired ones out and stacks them. When a tile pays out, the cards rise from its pile and the pile shrinks. It is only for show: a short pile still pays in full.
 
 The address bar keeps the island, so a link reopens the same board: `?seed=demo&layout=random&quality=high`.
 
@@ -99,11 +102,11 @@ src/render/   3D scene (React Three Fiber). Draws what it is given; never change
   layout.ts terrain.ts props.ts actors.ts   pure math (positions, heights, decoration and villager placement), unit-tested
   geometry/                                 procedural meshes: tiles, island base, docks, decorations, player pieces
   scene/                                    React components: tiles, props, villagers, pieces, targets, tokens, ports, ocean, camera
+src/audio/    sound: every effect and the ambience synthesized with Web Audio (no files), cued from the event log.
 src/ui/       React screens (setup, game HUD, dialogs) and the Zustand session store.
 scripts/      console game, simulation, license file generator (Node).
 ```
 
-Planned: `src/audio` (sound).
 
 ## Engine API
 

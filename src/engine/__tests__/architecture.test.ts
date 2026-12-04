@@ -97,3 +97,13 @@ describe('client layer', () => {
   });
 });
 
+/** Sound plays from events: it must not depend on React, three, the scene or the UI. */
+describe('audio layer', () => {
+  const audioFiles = sourceFiles(join(root, 'src', 'audio'));
+  it('finds the audio files', () => expect(audioFiles.length).toBeGreaterThanOrEqual(3));
+  it.each(audioFiles.map((f) => [relative(root, f), f]))('%s imports nothing but the engine', (_name, file) => {
+    const imports = [...readFileSync(file, 'utf8').matchAll(/from ['"]([^'"]+)['"]/g)].map((m) => m[1]!);
+    for (const i of imports) expect(i === '../engine' || i.startsWith('./')).toBe(true);
+  });
+});
+

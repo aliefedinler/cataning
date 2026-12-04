@@ -8,6 +8,8 @@ import { TOP_APOTHEM, terrainHeight } from './terrain';
  * Decoration placement for each terrain. Pure data (kind + transform); the scene
  * turns each kind into instanced meshes. Deterministic from the tile seed.
  */
+const clamp = (x: number, a: number, b: number) => Math.min(b, Math.max(a, x));
+
 export const PROP_KINDS = [
   'pine',
   'bush',
@@ -113,6 +115,17 @@ const SPECS: Record<Terrain, Spec[]> = {
   ],
 };
 
+/** Props with a flat bottom: they must not hang over a slope. */
+export const FLAT_BASE = new Set<PropKind>(['kiln', 'mine', 'haystack', 'claypit', 'bricks', 'bones', 'fence']);
+/** Most a flat base may be buried on its high side (world units). */
+export const MAX_TILT = 0.03;
+/**
+ * Props built into the slope on a raised earth bank (the kiln). On a slope they are
+ * buried at most this much on the high side; the bank skirt covers the low side.
+ */
+export const BANKED = new Set<PropKind>(['kiln']);
+export const BANK_BURY = 0.05;
+
 /**
  * The desert camel walks a circle of this radius around the tile center, just
  * outside the token. Tall props (cacti) keep off the track; flat ones it steps over.
@@ -132,6 +145,23 @@ export function placeProps(terrain: Terrain, center: Vec2, seed: number, density
   const out: PropInstance[] = [];
   const ground = (u: number, v: number) => TILE_TOP + terrainHeight(terrain, seed, u, v);
   const landmark = new Set<PropKind>(['peak', 'kiln', 'mine', 'bones', 'claypit']);
+  /** Lowest and highest ground under a prop's footprint. */
+  const span = (u: number, v: number, r: number): [number, number, number] => {
+    let lo = ground(u, v);
+    let hi = lo;
+    // Which way the ground falls: the sum of the rim's drops, as a direction.
+    let du = 0;
+    let dv = 0;
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2;
+      const g = ground(u + Math.cos(a) * r, v + Math.sin(a) * r);
+      lo = Math.min(lo, g);
+      hi = Math.max(hi, g);
+      du -= Math.cos(a) * g;
+      dv -= Math.sin(a) * g;
+    }
+    return [lo, hi, Math.atan2(du, dv)];
+  };
 
   const placed: { u: number; v: number; r: number }[] = [];
   const fits = (u: number, v: number, r: number, spec: Spec): boolean => {
@@ -148,25 +178,41 @@ export function placeProps(terrain: Terrain, center: Vec2, seed: number, density
     const [lo, hi] = spec.count;
     let count = lo + rand.int(hi - lo + 1);
     if (!landmark.has(spec.kind)) count = Math.round(count * density);
+    const flat = FLAT_BASE.has(spec.kind);
     for (let n = 0; n < count; n++) {
       const attempts = landmark.has(spec.kind) ? 200 : 40;
+      // Flat-bottomed props (a kiln, a mine mouth, a haystack) want level ground: of the spots that fit,
+      // take the first that is level enough, else the most level one found.
+      let best: { u: number; v: number; r: number; s: number; lo: number; tilt: number; down: number } | null = null;
       for (let attempt = 0; attempt < attempts; attempt++) {
         const s = rand.range(spec.scale[0], spec.scale[1]);
         const r = FOOTPRINT[spec.kind] * s;
         const u = rand.range(-TOP_APOTHEM, TOP_APOTHEM);
         const v = rand.range(-TOP_APOTHEM * 1.16, TOP_APOTHEM * 1.16);
         if (!fits(u, v, r, spec)) continue;
-        placed.push({ u, v, r });
-        out.push({
-          kind: spec.kind,
-          x: center.x + u,
-          y: ground(u, v) - (spec.sink ?? 0) * s,
-          z: center.z + v,
-          yaw: spec.face ? rand.range(-0.5, 0.5) : rand.range(0, Math.PI * 2),
-          scale: s,
-        });
-        break;
+        const [lo, hi, down] = span(u, v, r * 0.9);
+        const tilt = hi - lo;
+        if (!best || tilt < best.tilt) best = { u, v, r, s, lo, tilt, down };
+        if (!flat || tilt <= MAX_TILT) break;
       }
+      if (!best) continue;
+      const { u, v, r, s, lo, tilt, down } = best;
+      placed.push({ u, v, r });
+      const banked = BANKED.has(spec.kind);
+      // Facing props look roughly at the default camera (+z). A banked one turns its front
+      // as far downhill as that allows, so its door opens onto the slope, not into it.
+      const yaw = spec.face ? (banked ? clamp(down, -0.9, 0.9) + rand.range(-0.15, 0.15) : rand.range(-0.5, 0.5)) : rand.range(0, Math.PI * 2);
+      const baseY = flat ? (banked ? lo + Math.max(0, tilt - BANK_BURY) : lo - 0.004) : ground(u, v);
+      out.push({
+        kind: spec.kind,
+        x: center.x + u,
+        // Flat bases sit on the lowest ground under them (the high side is buried a little),
+        // so no edge ever hangs in the air.
+        y: baseY - (spec.sink ?? 0) * s,
+        z: center.z + v,
+        yaw,
+        scale: s,
+      });
     }
   }
 

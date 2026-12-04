@@ -43,7 +43,7 @@ describe('villagers', () => {
     for (let seed = 1; seed < 40; seed += 3) {
       const { actors, props } = life(t, seed);
       for (const a of actors) {
-        if (a.kind === 'camel' || a.kind === 'ropeMiner' || a.kind === 'sheep') continue; // walks a loop / hangs on the peak / was a prop
+        if (a.kind === 'camel' || a.kind === 'ropeMiner' || a.kind === 'sheep' || a.kind === 'brickStack') continue; // walks a loop / hangs on the peak / was a prop / is goods
         for (const p of props) {
           // Work props (kiln, stump, cart, ...) sit right next to their worker on purpose, so only
           // check that nothing is planted on the worker's own spot.
@@ -60,9 +60,33 @@ describe('villagers', () => {
   });
 
   it('low quality keeps one worker per tile, and every sheep', () => {
-    for (const t of TERRAINS) expect(life(t, 8, 0.5).actors.filter((a) => a.kind !== 'sheep').length).toBeLessThanOrEqual(1);
+    for (const t of TERRAINS) expect(life(t, 8, 0.5).actors.filter((a) => a.kind !== 'sheep' && a.kind !== 'brickStack').length).toBeLessThanOrEqual(1);
     const flock = (d: number) => life('pasture', 8, d).actors.filter((a) => a.kind === 'sheep').length;
     expect(flock(0.5)).toBeGreaterThan(0);
+  });
+
+  it('hills run a brick chain: drying rows, kiln, finished stack', () => {
+    for (let seed = 1; seed <= 120; seed++) {
+      const { actors, pile, props } = life('hills', seed);
+      const stack = actors.find((a) => a.kind === 'brickStack');
+      const carrier = actors.find((a) => a.kind === 'brickCarrier');
+      expect(stack).toBeDefined();
+      expect(pile).not.toBeNull();
+      // His round has a stop at the bricks, the kiln door and the stack.
+      expect(carrier?.route?.length).toBeGreaterThanOrEqual(3);
+      expect(carrier?.stops?.length).toBe(3);
+      for (const st of carrier!.stops!) expect(st.at).toBeLessThan(carrier!.route!.length);
+      for (const p of carrier!.route!) expect(hexNorm(p.x - center.x, p.z - center.z, TOP_APOTHEM)).toBeLessThan(1);
+      // The old loose brick props are gone: bricks only exist where the work puts them.
+      expect(props.some((p) => p.kind === 'bricks')).toBe(false);
+    }
+  });
+
+  it('every working tile has somewhere to put its goods', () => {
+    for (const t of ['fields', 'pasture', 'hills', 'mountains', 'forest'] as const) {
+      for (let seed = 1; seed < 40; seed += 3) expect(life(t, seed).pile).not.toBeNull();
+    }
+    expect(life('desert', 4).pile).toBeNull();
   });
 
   it('pasture sheep are animated, not props', () => {

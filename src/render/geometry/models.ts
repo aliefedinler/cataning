@@ -149,6 +149,9 @@ function build(kind: PropKind): BufferGeometry {
       ]);
     case 'kiln':
       return bake([
+        // An earth bank heaped round the foot, so the kiln looks dug into the slope rather than set on it.
+        // It reaches well below the base: on a slope the low side stands up to ~0.1 proud of the ground.
+        { geo: cyl(0.1, 0.17, 0.15, 9), color: 0x7d6142, pos: [0, -0.055, 0] },
         { geo: cyl(0.085, 0.09, 0.03, 9), color: BRICK, pos: [0, 0.015, 0] },
         {
           geo: new SphereGeometry(0.08, 9, 4, 0, Math.PI * 2, 0, Math.PI / 2),

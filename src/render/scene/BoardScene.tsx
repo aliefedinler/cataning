@@ -1,9 +1,11 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo } from 'react';
 import type { Board, HexId } from '../../engine';
 import { placeActors } from '../actors';
 import { tileSeed } from '../decor';
 import { boardLayout } from '../layout';
 import { placeProps } from '../props';
+import type { Point3 } from '../actors';
+import type { Stocks } from '../stock';
 import { QUALITY, type Quality } from '../quality';
 import { Backdrop } from './Backdrop';
 import { HexHighlight } from './HexHighlight';
@@ -45,15 +47,27 @@ export function BoardScene({ board, quality, hoveredHex = null, onHoverHex, piec
   const hovered = hoveredHex === null ? null : (layout.hexes[hoveredHex]?.center ?? null);
   // Decoration and inhabitants for every tile, deterministic from the tile seed.
   const life = useMemo(() => {
+    const piles = new Map<HexId, Point3>();
     const tiles = layout.hexes.map((h) => {
       const seed = tileSeed(board.hexes[h.id]!, h.id);
-      return placeActors(h.terrain, h.center, seed, placeProps(h.terrain, h.center, seed, q.propDensity), q.propDensity);
+      const t = placeActors(h.terrain, h.center, seed, placeProps(h.terrain, h.center, seed, q.propDensity), q.propDensity);
+      // Everyone on a tile works for the same stockpile.
+      for (const a of t.actors) a.hex = h.id;
+      if (t.pile) piles.set(h.id, t.pile);
+      return t;
     });
-    const all = { props: tiles.flatMap((t) => t.props), actors: tiles.flatMap((t) => t.actors), effects: tiles.flatMap((t) => t.effects) };
+    const all = { props: tiles.flatMap((t) => t.props), actors: tiles.flatMap((t) => t.actors), effects: tiles.flatMap((t) => t.effects), piles };
     // Dev-only: lets the console find villagers to look at. Stripped from production builds.
     if (import.meta.env.DEV) (window as unknown as { __life?: unknown }).__life = all;
     return all;
   }, [layout, board, q.propDensity]);
+  // What each tile has made and not yet paid out. Lives as long as the board does;
+  // workers add to it each frame and dice payouts take from it (display only).
+  const stocks = useMemo<Stocks>(() => new Map(), [layout]);
+  useEffect(() => {
+    // Dev-only: lets the console watch the piles.
+    if (import.meta.env.DEV) (window as unknown as { __stocks?: Stocks }).__stocks = stocks;
+  }, [stocks]);
   return (
     <>
       <Backdrop />
@@ -63,9 +77,9 @@ export function BoardScene({ board, quality, hoveredHex = null, onHoverHex, piec
       <Island coast={layout.coast} shadows={q.shadows} />
       <Tiles hexes={layout.hexes} tiles={board.hexes} subdivisions={q.tileSubdivisions} shadows={q.shadows} onHover={onHoverHex} />
       <Props instances={life.props} shadows={q.shadows} />
-      <Villagers actors={life.actors} effects={life.effects} shadows={q.shadows} />
+      <Villagers actors={life.actors} effects={life.effects} shadows={q.shadows} stocks={stocks} />
       <Tokens hexes={layout.hexes} shadows={q.shadows} robberHex={pieces?.robberHex ?? null} rolled={roll} />
-      <RollEffects fx={roll} hexes={layout.hexes} />
+      <RollEffects fx={roll} hexes={layout.hexes} stocks={stocks} piles={life.piles} />
       <Ports ports={layout.ports} shadows={q.shadows} />
       {pieces && <Pieces layout={layout} data={pieces} shadows={q.shadows} />}
       {targets && onPick && <Targets layout={layout} targets={targets} onPick={onPick} />}

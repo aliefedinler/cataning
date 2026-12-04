@@ -1,5 +1,5 @@
 import { useFrame } from '@react-three/fiber';
-import { useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import {
   CanvasTexture,
   Mesh,
@@ -14,7 +14,9 @@ import type { HexId, Resource } from '../../engine';
 import { TILE_TOP } from '../constants';
 import { drawResourceIcon } from '../icons';
 import type { HexLayout } from '../layout';
+import type { Point3 } from '../actors';
 import { RESOURCE_COLORS } from '../palette';
+import { stockFor, type Stocks } from '../stock';
 
 /** What the last dice roll did, for the board to show. `id` changes on every roll. */
 export interface RollFx {
@@ -73,12 +75,34 @@ const easeOut = (t: number) => 1 - Math.pow(1 - t, 3);
  * card chip for every resource paid floats up from it and fades. Keyed by
  * roll id, so each roll plays once.
  */
-export function RollEffects({ fx, hexes }: { fx: RollFx | null; hexes: HexLayout[] }) {
-  if (!fx) return null;
-  return <RollBurst key={fx.id} fx={fx} hexes={hexes} />;
+interface BurstProps {
+  fx: RollFx;
+  hexes: HexLayout[];
+  /** Tile stockpiles: a payout takes its cards from here. */
+  stocks?: Stocks;
+  /** Where each tile keeps its goods: chips rise from there. */
+  piles?: Map<HexId, Point3>;
 }
 
-function RollBurst({ fx, hexes }: { fx: RollFx; hexes: HexLayout[] }) {
+export function RollEffects({ fx, ...rest }: Omit<BurstProps, 'fx'> & { fx: RollFx | null }) {
+  if (!fx) return null;
+  return <RollBurst key={fx.id} fx={fx} {...rest} />;
+}
+
+function RollBurst({ fx, hexes, stocks, piles }: BurstProps) {
+  // The paid cards leave the tile's pile. A pile can't go below empty: the player
+  // still gets every card (the rules decide that), the board just runs out.
+  useEffect(() => {
+    if (!stocks) return;
+    const per = new Map<HexId, number>();
+    for (const g of fx.gains) per.set(g.hexId, (per.get(g.hexId) ?? 0) + g.amount);
+    for (const [hex, n] of per) {
+      const s = stockFor(stocks, hex);
+      if (s.takenRoll === fx.id) continue; // already taken (effects can run twice in dev)
+      s.takenRoll = fx.id;
+      s.n = Math.max(0, s.n - n);
+    }
+  }, [fx, stocks]);
   const start = useRef<number | null>(null);
   const rings = useRef<(Mesh | null)[]>([]);
   const chips = useRef<(Sprite | null)[]>([]);
@@ -118,9 +142,13 @@ function RollBurst({ fx, hexes }: { fx: RollFx; hexes: HexLayout[] }) {
       if (!s) return;
       const delay = 0.25 + i * 0.05;
       const u = Math.max(0, Math.min(1, (t - delay) / 1.5));
-      const center = hexes[c.hex]!.center;
+      const pile = piles?.get(c.hex);
+      const center = pile ?? { ...hexes[c.hex]!.center, y: TILE_TOP };
       const spread = (c.i - (c.n - 1) / 2) * 0.24;
-      s.position.set(center.x + spread, TILE_TOP + 0.3 + easeOut(u) * 0.7, center.z + 0.05);
+      // Chips lift off the pile, then drift up to a line above the tile.
+      const base = pile ? pile.y + 0.08 : TILE_TOP + 0.3;
+      const x = center.x + spread * easeOut(u);
+      s.position.set(x, base + easeOut(u) * (TILE_TOP + 1.0 - base), center.z + 0.05);
       const a = u <= 0 ? 0 : u < 0.15 ? u / 0.15 : u > 0.7 ? (1 - u) / 0.3 : 1;
       s.material.opacity = a;
       const pop = u < 0.2 ? 0.6 + (u / 0.2) * 0.4 : 1;

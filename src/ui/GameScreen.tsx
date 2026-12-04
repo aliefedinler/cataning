@@ -5,7 +5,9 @@ import { DiscardDialog, EmbargoDialog, GameOver, Handoff, Help, Menu, OfferDialo
 import { useGame } from './game';
 import { Actions, Hand, Log, Players, TopBar } from './hud';
 import { RollCenter, TurnBanner, useRollFx } from './juice';
+import { MuteButton, useGameSounds } from './sound';
 import { SAVE_KEY, useSession } from './store';
+import { sound } from '../audio';
 import { actionForPick, targetsFor } from './targets';
 
 export function GameScreen() {
@@ -69,6 +71,7 @@ export function GameScreen() {
       if (k === 'h') s.toggleUi();
       else if (k === 't') look('top');
       else if (k === 'v') look('table');
+      else if (k === 'm') sound.update({ muted: !sound.settings.muted });
       else if (k === 'escape') {
         if (s.mode) s.setMode(null);
         else if (s.dialog) s.open(null);
@@ -89,6 +92,7 @@ export function GameScreen() {
   }, [error, s]);
 
   const roll = useRollFx(snap ?? null);
+  useGameSounds(snap ?? null, viewer);
   if (!client || !snap) return null;
   const v = snap.view;
   const pieces = { buildings: v.buildings, roads: v.roads, robberHex: v.robberHex };
@@ -127,6 +131,7 @@ export function GameScreen() {
                 <path d="M12 3v5M9.5 5.5L12 8l2.5-2.5" />
               </svg>
             </button>
+            <MuteButton />
           </div>
           <Players snap={snap} viewer={viewer} name={name} isBot={isBot} />
           <Log snap={snap} name={name} />

@@ -4,6 +4,7 @@ import { bags, RESOURCES, type Action, type PlayerId, type Resource, type Resour
 import { QUALITIES, type Quality } from '../render';
 import { Bag, Modal, ResourceIcon, Stepper, Swatch } from './components';
 import { AWARD_NAME, DEV_NAME, RESOURCE_NAME, ROBBER_NAME } from './names';
+import { SoundControls } from './sound';
 import { SAVE_KEY, useSession } from './store';
 import type { NameOf } from './text';
 
@@ -365,6 +366,7 @@ export function Menu() {
             </button>
           ))}
         </div>
+        <SoundControls />
         <p className="muted small">Island seed: {seed}</p>
         <button type="button" onClick={() => open({ kind: 'help' })}>
           How to play

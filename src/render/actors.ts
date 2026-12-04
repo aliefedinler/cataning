@@ -15,7 +15,8 @@ export type ActorKind =
   | 'harvester' // fields: swings a scythe through the wheat
   | 'gatherer' // fields: bends to pick up cut wheat, drops it in a basket
   | 'shearer' // pasture: a grandmother clipping a sheep
-  | 'brickCarrier' // hills: carries bricks from the stack into the kiln
+  | 'brickCarrier' // hills: carries green bricks from the molder to the kiln, fired ones to the stack
+  | 'brickStack' // hills: the finished bricks; payouts take from it
   | 'brickMolder' // hills: presses clay into a brick mold by the clay pit
   | 'ropeMiner' // mountains: hangs from a rope on a peak, swinging a pickaxe
   | 'pickMiner' // mountains: works the mine entrance, cart beside him
@@ -46,6 +47,12 @@ export interface Actor {
   ground: { terrain: Terrain; seed: number; center: Vec2 };
   /** Camel: radius of its loop around the tile center. */
   loop?: number;
+  /** Brick carrier: the points of his round, walked in order and back to the first. */
+  route?: Point3[];
+  /** Brick carrier: which route points are work stops (drying rows, kiln door, stack) and which way he faces there. */
+  stops?: { at: number; yaw: number }[];
+  /** The hex this actor works on (set by the scene; shares the tile's stockpile). */
+  hex?: number;
 }
 
 /** Fixed effects that belong to the work: kiln fire and chimney smoke. */
@@ -63,6 +70,45 @@ export interface TileLife {
   props: PropInstance[];
   actors: Actor[];
   effects: Effect[];
+  /** Where the tile's finished goods pile up (cut wood, fired bricks, ore...); payouts are taken from here. */
+  pile: Point3 | null;
+}
+
+/** World position of a point given in an actor's body units (1 = person height, +z forward, +x to his left). */
+export function bodyPoint(a: Actor, lx: number, ly: number, lz: number): Point3 {
+  const S = PERSON_HEIGHT * a.scale;
+  const c = Math.cos(a.yaw);
+  const s = Math.sin(a.yaw);
+  return { x: a.x + (lx * c + lz * s) * S, y: a.y + ly * S, z: a.z + (-lx * s + lz * c) * S };
+}
+
+/** Where each worker keeps the goods he makes, in his body units. */
+export const PILE_AT: Partial<Record<ActorKind, [number, number, number]>> = {
+  woodcutter: [0.58, 0.12, 0.22],
+  pickMiner: [0.6, 0.4, 0.1],
+  gatherer: [0.78, 0.15, 0.1],
+  shearer: [-0.4, 0.12, 0.05],
+};
+
+/** Steer a straight walk around a round obstacle: returns the walk with a detour point if it would cross it. */
+function detour(a: Vec2, b: Vec2, o: Vec2, r: number): Vec2[] {
+  const dx = b.x - a.x;
+  const dz = b.z - a.z;
+  const len2 = dx * dx + dz * dz || 1;
+  const t = Math.max(0, Math.min(1, ((o.x - a.x) * dx + (o.z - a.z) * dz) / len2));
+  const px = a.x + dx * t;
+  const pz = a.z + dz * t;
+  const d = Math.hypot(px - o.x, pz - o.z);
+  if (d >= r || t <= 0.02 || t >= 0.98) return [];
+  // Step out sideways from the obstacle's center.
+  let nx = px - o.x;
+  let nz = pz - o.z;
+  if (d < 1e-6) {
+    nx = -dz;
+    nz = dx;
+  }
+  const n = Math.hypot(nx, nz) || 1;
+  return [{ x: o.x + (nx / n) * (r + 0.03), z: o.z + (nz / n) * (r + 0.03) }];
 }
 
 /** Standing height of a person, in world units (a hex is 1 unit corner to center). */
@@ -111,6 +157,7 @@ export function placeActors(terrain: Terrain, center: Vec2, seed: number, props:
   /** Animals are cheap and stay at every quality level. */
   const animals: Actor[] = [];
   const effects: Effect[] = [];
+  let pile: Point3 | null = null;
 
   /** Drop props whose footprint overlaps a disc (world x/z), except `keep`. */
   const clear = (x: number, z: number, r: number, keep: PropInstance[] = []) => {
@@ -174,41 +221,45 @@ export function placeActors(terrain: Terrain, center: Vec2, seed: number, props:
       break;
     }
     case 'hills': {
+      // A small brickworks: the molder presses clay into green bricks and sets them to dry; the
+      // carrier takes them to the kiln, brings fired ones out to the stack, and goes back for more.
+      // The loose brick stacks placeProps scattered would only confuse that, so they go.
+      kept = kept.filter((p) => p.kind !== 'bricks');
       const kiln = kept.find((p) => p.kind === 'kiln');
-      const pit0 = kept.find((p) => p.kind === 'claypit');
-      if (kiln) {
-        const f = forward(kiln.yaw);
-        const k = kiln.scale;
-        effects.push({ kind: 'kilnFire', x: kiln.x + f.x * 0.084 * k, y: kiln.y + 0.048 * k, z: kiln.z + f.z * 0.084 * k, yaw: kiln.yaw, scale: k, phase: rand.next() });
-        // Chimney top: local (0.035, 0.2, -0.035) turned by yaw.
-        const cx = 0.035 * Math.cos(kiln.yaw) + -0.035 * Math.sin(kiln.yaw);
-        const cz = -0.035 * Math.sin(kiln.yaw) + -0.035 * Math.cos(kiln.yaw);
-        effects.push({ kind: 'smoke', x: kiln.x + cx * k, y: kiln.y + 0.2 * k, z: kiln.z + cz * k, yaw: 0, scale: k, phase: rand.next() });
+      const pit = kept.find((p) => p.kind === 'claypit');
+      const keepWork = [...(kiln ? [kiln] : []), ...kept.filter((p) => p.kind === 'claypit')];
+      if (!kiln) break;
+      const f = forward(kiln.yaw);
+      const k = kiln.scale;
+      effects.push({ kind: 'kilnFire', x: kiln.x + f.x * 0.084 * k, y: kiln.y + 0.048 * k, z: kiln.z + f.z * 0.084 * k, yaw: kiln.yaw, scale: k, phase: rand.next() });
+      // Chimney top: local (0.035, 0.2, -0.035) turned by yaw.
+      const cx = 0.035 * Math.cos(kiln.yaw) + -0.035 * Math.sin(kiln.yaw);
+      const cz = -0.035 * Math.sin(kiln.yaw) + -0.035 * Math.cos(kiln.yaw);
+      effects.push({ kind: 'smoke', x: kiln.x + cx * k, y: kiln.y + 0.2 * k, z: kiln.z + cz * k, yaw: 0, scale: k, phase: rand.next() });
+      const door = { x: kiln.x + f.x * 0.17 * k, z: kiln.z + f.z * 0.17 * k };
 
-        const door = { x: kiln.x + f.x * 0.17 * k, z: kiln.z + f.z * 0.17 * k };
-        const stack = kept.find((p) => p.kind === 'bricks' && Math.hypot(p.x - door.x, p.z - door.z) < 0.45);
-        let far: Vec2 | null = null;
-        if (stack && onTile(stack.x - center.x, stack.z - center.z, -0.02)) {
-          const d = Math.hypot(stack.x - door.x, stack.z - door.z) || 1;
-          far = { x: stack.x + ((door.x - stack.x) / d) * 0.07, z: stack.z + ((door.z - stack.z) / d) * 0.07 };
-        }
-        // No stack nearby: walk out to the side and back. Shorter walks when the kiln sits near the edge.
-        for (const len of [0.24, 0.18, 0.13]) {
-          for (const turn of [1.2, -1.2, 2.0, -2.0, 0.5, -0.5, Math.PI]) {
-            if (far) break;
-            const g = forward(kiln.yaw + turn);
-            const c = { x: door.x + g.x * len, z: door.z + g.z * len };
-            if (onTile(c.x - center.x, c.z - center.z)) far = c;
-          }
-        }
-        if (far) {
-          clearPath(door, far, 0.045, [kiln, ...(stack ? [stack] : []), ...(pit0 ? [pit0] : [])]);
-          actors.push(person('brickCarrier', door, kiln.yaw + Math.PI, { to: { x: far.x, y: y(far.x, far.z), z: far.z } }));
+      // The finished stack stands beside the kiln door, on whichever side has room.
+      let stackAt: Vec2 | null = null;
+      for (const turn of [1.25, -1.25, 1.8, -1.8, 0.7, -0.7]) {
+        const g = forward(kiln.yaw + turn);
+        const c = { x: kiln.x + g.x * 0.19 * k, z: kiln.z + g.z * 0.19 * k };
+        if (onTile(c.x - center.x, c.z - center.z, 0) && (!pit || Math.hypot(c.x - pit.x, c.z - pit.z) > FOOTPRINT.claypit * pit.scale + 0.08)) {
+          stackAt = c;
+          break;
         }
       }
-      const pit = pit0;
+      stackAt ??= { x: door.x + f.x * 0.08, z: door.z + f.z * 0.08 };
+      clear(stackAt.x, stackAt.z, 0.06, keepWork);
+      const stackYaw = yawToward({ x: kiln.x - stackAt.x, z: kiln.z - stackAt.z });
+      const stackY = y(stackAt.x, stackAt.z);
+      // The stack is part of the tile, like the kiln: it stays at every quality level.
+      animals.push({ kind: 'brickStack', x: stackAt.x, y: stackY, z: stackAt.z, yaw: stackYaw, scale: 1, phase: 0, ground });
+      pile = { x: stackAt.x, y: stackY + 0.04, z: stackAt.z };
+
+      // The molder kneels at the pit's edge (full quality only); his drying rows are where green bricks come from.
+      let pickup: Vec2 | null = null;
+      let pickupYaw = 0;
       if (pit && density >= 1) {
-        // Kneel at the pit's edge: away from the tile center if there's room, else wherever there is.
         const out = Math.atan2(pit.z - center.z, pit.x - center.x);
         for (const turn of [0, 1, -1, 2, -2, 3]) {
           const a = out + (turn * Math.PI) / 3;
@@ -216,13 +267,61 @@ export function placeActors(terrain: Terrain, center: Vec2, seed: number, props:
           if (!onTile(spot.x - center.x, spot.z - center.z, 0)) continue;
           // Pit on his left, so the mold board in front of him stands on firm ground.
           const yaw = yawToward({ x: pit.x - spot.x, z: pit.z - spot.z }) - Math.PI / 2;
-          const f = forward(yaw);
-          clear(spot.x, spot.z, 0.06, [pit]);
-          clear(spot.x + f.x * 0.055, spot.z + f.z * 0.055, 0.05, [pit]);
-          actors.push(person('brickMolder', spot, yaw));
+          const fw = forward(yaw);
+          clear(spot.x, spot.z, 0.06, keepWork);
+          clear(spot.x + fw.x * 0.055, spot.z + fw.z * 0.055, 0.05, keepWork);
+          const molder = person('brickMolder', spot, yaw);
+          // Drying rows sit on his right (body x -0.5..-0.67); the carrier stands just in front of them.
+          const rows = bodyPoint(molder, -0.585, 0, 0.42);
+          if (!onTile(rows.x - center.x, rows.z - center.z, -0.03)) continue;
+          clear(rows.x, rows.z, 0.04, keepWork);
+          actors.push(molder);
+          pickup = { x: rows.x, z: rows.z };
+          pickupYaw = yaw + Math.PI; // facing the rows, back toward the molder's front
           break;
         }
       }
+      // No molder (low quality, or no room): fetch the clay bricks from the pit's edge.
+      if (!pickup && pit) {
+        const a = Math.atan2(door.z - pit.z, door.x - pit.x);
+        pickup = { x: pit.x + Math.cos(a) * (FOOTPRINT.claypit * pit.scale + 0.04), z: pit.z + Math.sin(a) * (FOOTPRINT.claypit * pit.scale + 0.04) };
+        pickupYaw = yawToward({ x: pit.x - pickup.x, z: pit.z - pickup.z });
+      }
+      if (!pickup) {
+        pickup = { x: door.x + f.x * 0.2, z: door.z + f.z * 0.2 };
+        pickupYaw = kiln.yaw;
+      }
+      // He stands just short of the stack, facing it.
+      const sd = Math.hypot(door.x - stackAt.x, door.z - stackAt.z) || 1;
+      const stackStand = { x: stackAt.x + ((door.x - stackAt.x) / sd) * 0.065, z: stackAt.z + ((door.z - stackAt.z) / sd) * 0.065 };
+
+      // Walk round the kiln and the pits, never through them.
+      const obstacles = keepWork.map((p) => ({ o: { x: p.x, z: p.z }, r: FOOTPRINT[p.kind] * p.scale * 0.9 }));
+      const leg = (a: Vec2, b: Vec2): Vec2[] => {
+        for (const { o, r } of obstacles) {
+          const via = detour(a, b, o, r);
+          if (via.length) return [...via, b];
+        }
+        return [b];
+      };
+      const stopAt: [Vec2, number][] = [
+        [pickup, pickupYaw],
+        [door, kiln.yaw + Math.PI],
+        [stackStand, yawToward({ x: stackAt.x - stackStand.x, z: stackAt.z - stackStand.z })],
+      ];
+      const path: Vec2[] = [];
+      const stops: { at: number; yaw: number }[] = [];
+      for (let i = 0; i < stopAt.length; i++) {
+        const [p, yaw] = stopAt[i]!;
+        stops.push({ at: path.length, yaw });
+        path.push(p);
+        const next = stopAt[(i + 1) % stopAt.length]![0];
+        path.push(...leg(p, next).slice(0, -1)); // detour points only; the next stop adds itself
+      }
+      for (let i = 0; i < path.length; i++) clearPath(path[i]!, path[(i + 1) % path.length]!, 0.04, keepWork);
+      const route = path.map((p) => ({ x: p.x, y: y(p.x, p.z), z: p.z }));
+      // The carrier goes first so low quality (one worker per tile) keeps him.
+      actors.unshift(person('brickCarrier', pickup, pickupYaw, { route, stops, to: { x: door.x, y: y(door.x, door.z), z: door.z } }));
       break;
     }
     case 'mountains': {
@@ -282,5 +381,16 @@ export function placeActors(terrain: Terrain, center: Vec2, seed: number, props:
       break;
     }
   }
-  return { props: kept, actors: [...(density >= 1 ? actors : actors.slice(0, 1)), ...animals], effects };
+  const workers = density >= 1 ? actors : actors.slice(0, 1);
+  // Workers who keep their goods beside them: the pile is where they put them.
+  if (!pile) {
+    for (const a of workers) {
+      const at = PILE_AT[a.kind];
+      if (at) {
+        pile = bodyPoint(a, ...at);
+        break;
+      }
+    }
+  }
+  return { props: kept, actors: [...workers, ...animals], effects, pile };
 }
