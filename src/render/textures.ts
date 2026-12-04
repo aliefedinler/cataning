@@ -4,10 +4,10 @@ import { drawResourceIcon } from './icons';
 import { BACKDROP_BOTTOM, BACKDROP_TOP, RED_NUMBER, TOKEN_EDGE, TOKEN_FACE, TOKEN_TEXT, portColor } from './palette';
 
 /**
- * Canvas-drawn textures. Text uses the system font stack for now; a bundled
- * SIL OFL font replaces it in Milestone 3.
+ * Canvas-drawn textures. Text uses the bundled Fraunces font (SIL OFL 1.1);
+ * main.tsx waits for it to load before the first texture is drawn.
  */
-export const FONT_STACK = `'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, 'Times New Roman', serif`;
+export const FONT_STACK = `Fraunces, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, 'Times New Roman', serif`;
 
 const css = (hex: number) => `#${hex.toString(16).padStart(6, '0')}`;
 
@@ -80,19 +80,23 @@ export function tokenTexture(n: number): Texture {
 
 const portCache = new Map<PortKind, Texture>();
 
-/** A round port sign: resource icon (or a crate for any-resource ports) and the trade ratio. */
+/**
+ * A round port sign: resource icon (or "?" crates for any-resource ports) and the
+ * trade ratio in large, heavy figures on a light face, so it reads from the
+ * default camera distance.
+ */
 export function portTexture(kind: PortKind): Texture {
   const hit = portCache.get(kind);
   if (hit) return hit;
-  const S = 256;
+  const S = 512;
   const [c, ctx] = canvas(S);
   ctx.fillStyle = css(0x5f432c);
   ctx.fillRect(0, 0, S, S);
-  ctx.fillStyle = css(0xf4ead2);
+  ctx.fillStyle = css(0xfbf4e2);
   ctx.beginPath();
-  ctx.arc(S / 2, S / 2, S * 0.47, 0, Math.PI * 2);
+  ctx.arc(S / 2, S / 2, S * 0.475, 0, Math.PI * 2);
   ctx.fill();
-  ctx.lineWidth = 10;
+  ctx.lineWidth = 30;
   ctx.strokeStyle = css(portColor(kind));
   ctx.beginPath();
   ctx.arc(S / 2, S / 2, S * 0.43, 0, Math.PI * 2);
@@ -102,13 +106,13 @@ export function portTexture(kind: PortKind): Texture {
   ctx.textAlign = 'center';
   ctx.textBaseline = 'alphabetic';
   if (kind === 'any') {
-    ctx.font = `700 84px ${FONT_STACK}`;
-    ctx.fillText('3:1', S / 2, S * 0.5);
-    ctx.font = `600 34px ${FONT_STACK}`;
-    ctx.fillText('any', S / 2, S * 0.7);
+    ctx.font = `800 196px ${FONT_STACK}`;
+    ctx.fillText('3:1', S / 2, S * 0.6);
+    ctx.font = `700 70px ${FONT_STACK}`;
+    ctx.fillText('any', S / 2, S * 0.78);
   } else {
-    drawResourceIcon(ctx, kind, S / 2, S * 0.38, 104);
-    ctx.font = `700 64px ${FONT_STACK}`;
+    drawResourceIcon(ctx, kind, S / 2, S * 0.34, 190);
+    ctx.font = `800 156px ${FONT_STACK}`;
     ctx.fillText('2:1', S / 2, S * 0.83);
   }
   const t = toTexture(c);

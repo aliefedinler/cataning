@@ -7,15 +7,18 @@ import { WOOD_DARK } from '../palette';
 import { portTexture } from '../textures';
 import { YawToCamera } from './Billboard';
 
-const board = new CylinderGeometry(SIGN_RADIUS, SIGN_RADIUS, 0.03, 32).rotateX(Math.PI / 2);
-const face = new CircleGeometry(SIGN_RADIUS * 0.97, 32);
+const board = new CylinderGeometry(SIGN_RADIUS, SIGN_RADIUS, 0.04, 40).rotateX(Math.PI / 2);
+const face = new CircleGeometry(SIGN_RADIUS * 0.97, 40);
+/** Lean the sign back so its face points up toward the usual camera, not out at the horizon. */
+const LEAN = -0.42;
 const boardMaterial = new MeshStandardMaterial({ color: WOOD_DARK, roughness: 0.85 });
 const dockMaterial = new MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.9 });
 const faceMaterials = new Map<PortKind, MeshStandardMaterial>();
 function faceMaterial(kind: PortKind): MeshStandardMaterial {
   let m = faceMaterials.get(kind);
   if (!m) {
-    m = new MeshStandardMaterial({ map: portTexture(kind), roughness: 0.8 });
+    // A little self-light keeps the sign readable on the shadowed side of the island.
+    m = new MeshStandardMaterial({ map: portTexture(kind), roughness: 0.8, emissive: 0xffffff, emissiveMap: portTexture(kind), emissiveIntensity: 0.22 });
     faceMaterials.set(kind, m);
   }
   return m;
@@ -33,8 +36,10 @@ export function Ports({ ports, shadows }: { ports: PortLayout[]; shadows: boolea
           <group key={p.edgeId}>
             <mesh geometry={docks[i]} material={dockMaterial} castShadow={shadows} receiveShadow={shadows} />
             <YawToCamera position={[s.x, s.y, s.z]}>
-              <mesh geometry={board} material={boardMaterial} castShadow={shadows} />
-              <mesh geometry={face} material={faceMaterial(p.kind)} position={[0, 0, 0.0155]} />
+              <group rotation={[LEAN, 0, 0]}>
+                <mesh geometry={board} material={boardMaterial} castShadow={shadows} />
+                <mesh geometry={face} material={faceMaterial(p.kind)} position={[0, 0, 0.0205]} />
+              </group>
             </YawToCamera>
           </group>
         );

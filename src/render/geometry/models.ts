@@ -23,7 +23,7 @@ import type { PropKind } from '../props';
  * of a kind is a single instanced draw call. Local +z is the "front" of a model.
  */
 
-interface Part {
+export interface Part {
   geo: BufferGeometry;
   color: number;
   pos?: [number, number, number];
@@ -31,7 +31,7 @@ interface Part {
   scale?: [number, number, number];
 }
 
-function bake(parts: Part[]): BufferGeometry {
+export function bake(parts: Part[]): BufferGeometry {
   const pieces = parts.map(({ geo, color, pos = [0, 0, 0], rot = [0, 0, 0], scale = [1, 1, 1] }) => {
     const m = new Matrix4().compose(
       new Vector3(...pos),

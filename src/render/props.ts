@@ -113,6 +113,12 @@ const SPECS: Record<Terrain, Spec[]> = {
   ],
 };
 
+/**
+ * The desert camel walks a circle of this radius around the tile center, just
+ * outside the token. Tall props (cacti) keep off the track; flat ones it steps over.
+ */
+export const CAMEL_LOOP = 0.43;
+
 /** Spacing between neighbouring wheat rows and tufts. */
 const WHEAT_ROW = 0.13;
 const WHEAT_STEP = 0.075;
@@ -134,6 +140,7 @@ export function placeProps(terrain: Terrain, center: Vec2, seed: number, density
     if (hexNorm(u, v, TOP_APOTHEM) + edge / TOP_APOTHEM > (spec.maxNorm ?? PROP_MAX_NORM)) return false;
     // The default camera looks toward -z, so tall things at +z in front of the token would hide it.
     if (spec.tall && v > 0 && Math.abs(u) < 0.34) return false;
+    if (terrain === 'desert' && spec.tall && Math.abs(Math.hypot(u, v) - CAMEL_LOOP) < r + 0.04) return false;
     return placed.every((p) => Math.hypot(p.u - u, p.v - v) >= p.r + r);
   };
 

@@ -80,3 +80,20 @@ describe('render and ui layers', () => {
     }
   });
 });
+
+/** The game client sits between the UI and the engine. It must not know about React or the 3D scene. */
+describe('client layer', () => {
+  const clientFiles = sourceFiles(join(root, 'src', 'client'));
+  const importsOf = (file: string) => [...readFileSync(file, 'utf8').matchAll(/from ['"]([^'"]+)['"]/g)].map((m) => m[1]!);
+
+  it.each(clientFiles.map((f) => [relative(root, f), f]))('%s only imports the engine and bots', (_name, file) => {
+    for (const i of importsOf(file)) expect(['../engine', '../ai', './types', './local', '../local', '../types']).toContain(i);
+  });
+
+  it('render never imports the client', () => {
+    for (const f of sourceFiles(join(root, 'src', 'render'))) {
+      for (const i of importsOf(f)) expect(i).not.toMatch(/(^|\/)client(\/|$)/);
+    }
+  });
+});
+

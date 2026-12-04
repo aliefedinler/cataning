@@ -1,31 +1,56 @@
 import { useMemo } from 'react';
 import type { Board, HexId } from '../../engine';
+import { placeActors } from '../actors';
+import { tileSeed } from '../decor';
 import { boardLayout } from '../layout';
+import { placeProps } from '../props';
 import { QUALITY, type Quality } from '../quality';
 import { Backdrop } from './Backdrop';
 import { HexHighlight } from './HexHighlight';
 import { Island } from './Island';
 import { Lights } from './Lights';
 import { Ocean } from './Ocean';
+import { Pieces, type PiecesData } from './Pieces';
 import { Ports } from './Ports';
 import { Props } from './Props';
 import { Tiles } from './Tiles';
+import { Targets, type Pick, type TargetSet } from './Targets';
 import { Tokens } from './Tokens';
 import { Tray } from './Tray';
+import { Villagers } from './Villagers';
 
 export interface BoardSceneProps {
   board: Board;
   quality: Quality;
   hoveredHex?: HexId | null;
   onHoverHex?: (hex: HexId | null) => void;
+  /** Pieces on the board. Omit for an empty board (the M2 viewer). */
+  pieces?: PiecesData;
+  /** Legal spots to highlight for the player whose turn it is. */
+  targets?: TargetSet | null;
+  onPick?: (pick: Pick) => void;
 }
 
-/** Everything inside the canvas for a static board. Reads the board; never changes game state. */
-export function BoardScene({ board, quality, hoveredHex = null, onHoverHex }: BoardSceneProps) {
+/**
+ * Everything inside the canvas. Reads the board and pieces it is given and
+ * reports clicks on legal spots through onPick; it never changes game state.
+ */
+export function BoardScene({ board, quality, hoveredHex = null, onHoverHex, pieces, targets, onPick }: BoardSceneProps) {
   const q = QUALITY[quality];
   const layout = useMemo(() => boardLayout(board), [board]);
   const centers = useMemo(() => layout.hexes.map((h) => h.center), [layout]);
   const hovered = hoveredHex === null ? null : (layout.hexes[hoveredHex]?.center ?? null);
+  // Decoration and inhabitants for every tile, deterministic from the tile seed.
+  const life = useMemo(() => {
+    const tiles = layout.hexes.map((h) => {
+      const seed = tileSeed(board.hexes[h.id]!, h.id);
+      return placeActors(h.terrain, h.center, seed, placeProps(h.terrain, h.center, seed, q.propDensity), q.propDensity);
+    });
+    const all = { props: tiles.flatMap((t) => t.props), actors: tiles.flatMap((t) => t.actors), effects: tiles.flatMap((t) => t.effects) };
+    // Dev-only: lets the console find villagers to look at. Stripped from production builds.
+    if (import.meta.env.DEV) (window as unknown as { __life?: unknown }).__life = all;
+    return all;
+  }, [layout, board, q.propDensity]);
   return (
     <>
       <Backdrop />
@@ -34,9 +59,12 @@ export function BoardScene({ board, quality, hoveredHex = null, onHoverHex }: Bo
       <Ocean hexCenters={centers} segments={q.oceanSegments} />
       <Island coast={layout.coast} shadows={q.shadows} />
       <Tiles hexes={layout.hexes} tiles={board.hexes} subdivisions={q.tileSubdivisions} shadows={q.shadows} onHover={onHoverHex} />
-      <Props hexes={layout.hexes} tiles={board.hexes} density={q.propDensity} shadows={q.shadows} />
-      <Tokens hexes={layout.hexes} shadows={q.shadows} />
+      <Props instances={life.props} shadows={q.shadows} />
+      <Villagers actors={life.actors} effects={life.effects} shadows={q.shadows} />
+      <Tokens hexes={layout.hexes} shadows={q.shadows} robberHex={pieces?.robberHex ?? null} />
       <Ports ports={layout.ports} shadows={q.shadows} />
+      {pieces && <Pieces layout={layout} data={pieces} shadows={q.shadows} />}
+      {targets && onPick && <Targets layout={layout} targets={targets} onPick={onPick} />}
       <HexHighlight center={hovered} />
     </>
   );

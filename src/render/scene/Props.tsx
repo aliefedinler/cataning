@@ -1,34 +1,22 @@
 import { useLayoutEffect, useMemo, useRef } from 'react';
 import { Color, Euler, InstancedMesh, Matrix4, MeshStandardMaterial, Quaternion, Vector3 } from 'three';
-import type { HexTile } from '../../engine';
-import { tileSeed } from '../decor';
 import { propGeometry } from '../geometry/models';
-import type { HexLayout } from '../layout';
 import { hash2 } from '../noise';
-import { placeProps, PROP_KINDS, type PropInstance, type PropKind } from '../props';
-
-interface PropsProps {
-  hexes: HexLayout[];
-  tiles: HexTile[];
-  density: number;
-  shadows: boolean;
-}
+import { PROP_KINDS, type PropInstance, type PropKind } from '../props';
 
 const material = new MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.85 });
 
 /** All decoration on the board: one instanced mesh per prop kind. */
-export function Props({ hexes, tiles, density, shadows }: PropsProps) {
+export function Props({ instances, shadows }: { instances: PropInstance[]; shadows: boolean }) {
   const byKind = useMemo(() => {
     const map = new Map<PropKind, PropInstance[]>();
-    for (const h of hexes) {
-      for (const p of placeProps(h.terrain, h.center, tileSeed(tiles[h.id]!, h.id), density)) {
-        let list = map.get(p.kind);
-        if (!list) map.set(p.kind, (list = []));
-        list.push(p);
-      }
+    for (const p of instances) {
+      let list = map.get(p.kind);
+      if (!list) map.set(p.kind, (list = []));
+      list.push(p);
     }
     return map;
-  }, [hexes, tiles, density]);
+  }, [instances]);
 
   return (
     <group>

@@ -20,7 +20,7 @@ export function GameCanvas(props: BoardSceneProps) {
       key={props.quality}
       shadows={q.shadows ? 'percentage' : false}
       dpr={q.dpr}
-      camera={{ position: [0, 10.2, 9.4], fov: 34, near: 0.1, far: 80 }}
+      camera={{ position: [0, 10.2, 9.4], fov: 34, near: 0.02, far: 80 }}
       gl={{ antialias: q.post === 'none', powerPreference: 'high-performance' }}
       onCreated={(state) => {
         state.gl.toneMapping = NeutralToneMapping;

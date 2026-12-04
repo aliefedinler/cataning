@@ -1,0 +1,125 @@
+import { useEffect, useMemo, useState } from 'react';
+import type { Seat } from '../client';
+import { createGame } from '../engine';
+import { GameCanvas, QUALITIES, type Quality } from '../render';
+import { Swatch } from './components';
+import { loadSave, useSession, type Layout } from './store';
+
+const BOT_NAMES = ['Marlo', 'Tansy', 'Rook', 'Wren'];
+const QUALITY_LABEL: Record<Quality, string> = { low: 'Low', medium: 'Medium', high: 'High' };
+
+function defaultSeats(): Seat[] {
+  return [
+    { kind: 'human', name: 'You' },
+    { kind: 'bot', name: BOT_NAMES[1]! },
+    { kind: 'bot', name: BOT_NAMES[2]! },
+    { kind: 'bot', name: BOT_NAMES[3]! },
+  ];
+}
+
+/** Title screen: choose players and island, or continue a saved game. The island previews behind. */
+export function SetupScreen() {
+  const { seed, layout, quality, hovered, uiHidden, setSeed, setLayout, setQuality, setHovered, newIsland, start, resume } = useSession();
+  const board = useMemo(() => createGame({ seed, layout, playerCount: 4 }).board, [seed, layout]);
+  const [seats, setSeats] = useState<Seat[]>(defaultSeats);
+  const [count, setCount] = useState<3 | 4>(4);
+  const [draft, setDraft] = useState(seed);
+  const saved = useMemo(loadSave, []);
+  useEffect(() => setDraft(seed), [seed]);
+
+  const used = seats.slice(0, count);
+  const setSeat = (i: number, patch: Partial<Seat>) => setSeats(seats.map((s, j) => (j === i ? { ...s, ...patch } : s)));
+  const names = used.map((s) => s.name.trim());
+  const valid = names.every((n) => n.length > 0) && new Set(names).size === names.length;
+
+  return (
+    <div className="app">
+      <GameCanvas board={board} quality={quality} hoveredHex={hovered} onHoverHex={setHovered} />
+      {!uiHidden && (
+        <div className="setup">
+          <h1>HEX_GAME</h1>
+          <p className="sub">A living tabletop island. Build, trade, and race to 10 points.</p>
+
+          {saved && (
+            <button type="button" className="big primary wide" onClick={() => resume(saved)}>
+              Continue saved game
+            </button>
+          )}
+
+          <h2>Players</h2>
+          <div className="row" role="radiogroup" aria-label="Number of players">
+            {([3, 4] as const).map((n) => (
+              <button key={n} type="button" role="radio" aria-checked={count === n} className={count === n ? 'on' : ''} onClick={() => setCount(n)}>
+                {n} players
+              </button>
+            ))}
+          </div>
+          <div className="seats">
+            {used.map((s, i) => (
+              <div key={i} className="seat">
+                <Swatch p={i} size={22} />
+                <input aria-label={`Player ${i + 1} name`} value={s.name} maxLength={14} onChange={(e) => setSeat(i, { name: e.target.value })} />
+                <div className="seg" role="radiogroup" aria-label={`Player ${i + 1} is`}>
+                  {(['human', 'bot'] as const).map((k) => (
+                    <button
+                      key={k}
+                      type="button"
+                      role="radio"
+                      aria-checked={s.kind === k}
+                      className={s.kind === k ? 'on' : ''}
+                      onClick={() => setSeat(i, { kind: k, name: k === 'bot' && s.kind !== 'bot' ? BOT_NAMES[i]! : s.name })}
+                    >
+                      {k === 'human' ? 'Human' : 'Bot'}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ))}
+          </div>
+          <p className="muted small">Several humans share this device (pass and play). Play order is drawn at random.</p>
+
+          <h2>Island</h2>
+          <div className="row" role="radiogroup" aria-label="Layout">
+            {(['random', 'fixed'] as Layout[]).map((l) => (
+              <button key={l} type="button" role="radio" aria-checked={layout === l} className={layout === l ? 'on' : ''} onClick={() => setLayout(l)}>
+                {l === 'random' ? 'Random' : 'Balanced (beginner)'}
+              </button>
+            ))}
+          </div>
+          <form
+            className="row"
+            onSubmit={(e) => {
+              e.preventDefault();
+              setSeed(draft);
+              setLayout('random');
+            }}
+          >
+            <input aria-label="Island seed" value={draft} spellCheck={false} autoComplete="off" onChange={(e) => setDraft(e.target.value)} />
+            <button type="submit">Use seed</button>
+            <button type="button" onClick={newIsland}>
+              New island
+            </button>
+          </form>
+          <div className="row" role="radiogroup" aria-label="Quality">
+            <span className="label">Quality</span>
+            {QUALITIES.map((q) => (
+              <button key={q} type="button" role="radio" aria-checked={quality === q} className={quality === q ? 'on' : ''} onClick={() => setQuality(q)}>
+                {QUALITY_LABEL[q]}
+              </button>
+            ))}
+          </div>
+
+          <button
+            type="button"
+            className="big primary wide"
+            disabled={!valid}
+            onClick={() => start({ seed, layout, seats: used.map((s) => ({ ...s, name: s.name.trim() })) })}
+          >
+            Start game
+          </button>
+          {!valid && <p className="warn">Every player needs a different name.</p>}
+        </div>
+      )}
+    </div>
+  );
+}

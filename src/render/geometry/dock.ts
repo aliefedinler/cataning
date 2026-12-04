@@ -7,8 +7,8 @@ import { MeshBuilder } from './builder';
 /** Deck height of the dock platforms. */
 export const DOCK_DECK = 0.1;
 /** Where the sign hangs (center height). */
-export const SIGN_HEIGHT = 0.5;
-export const SIGN_RADIUS = 0.24;
+export const SIGN_HEIGHT = 0.62;
+export const SIGN_RADIUS = 0.31;
 
 /**
  * A wooden dock out in the water with two gangways back to the coast corners
@@ -52,7 +52,7 @@ export function buildDockGeometry(p: PortLayout): BufferGeometry {
 
   // Sign post at the back of the deck.
   const post = add(p.dock, scale(n, depth * 0.2));
-  m.box(post.x, (DOCK_DECK + SIGN_HEIGHT) / 2, post.z, 0.035, SIGN_HEIGHT - DOCK_DECK, 0.035, dark, yaw);
+  m.box(post.x, (DOCK_DECK + SIGN_HEIGHT) / 2, post.z, 0.04, SIGN_HEIGHT - DOCK_DECK, 0.04, dark, yaw);
   return m.build();
 }
 

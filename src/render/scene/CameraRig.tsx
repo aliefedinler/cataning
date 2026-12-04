@@ -1,17 +1,22 @@
 import { OrbitControls } from '@react-three/drei';
 import { useThree } from '@react-three/fiber';
-import { useEffect, useRef, type ComponentRef } from 'react';
+import { useEffect, useMemo, useRef, type ComponentRef } from 'react';
 import { PerspectiveCamera, Vector3 } from 'three';
 
 /** How far the orbit target may wander from the island center when panning. */
-const PAN_LIMIT = 3.4;
+const PAN_LIMIT = 4.4;
+/** Farthest zoom-out on a wide screen; narrow (portrait) screens may go farther so the whole island fits. */
+const MAX_DISTANCE = 19;
 /** Default view direction (from target toward camera): a 3/4 tabletop angle. */
 const VIEW_DIR = new Vector3(0, 10.2, 9.4).normalize();
-const TARGET = new Vector3(0, 0, 0.3);
+/** The orbit target stays on the tile-top plane, so close zooms land on the land, not under it. */
+const TARGET_Y = 0.26;
+const TARGET = new Vector3(0, TARGET_Y, 0.3);
 
 /**
  * Tabletop camera: orbit, zoom and pan, kept within limits so the diorama
- * stays framed. Touch: one finger orbits, two fingers pinch-zoom and pan.
+ * stays framed. Zoom goes toward the cursor and close enough to watch a single
+ * villager at work. Touch: one finger orbits, two fingers pinch-zoom and pan.
  * Until the player moves the camera, it re-frames the island whenever the
  * window changes shape.
  */
@@ -21,26 +26,31 @@ export function CameraRig({ fitRadius }: { fitRadius: number }) {
   const camera = useThree((s) => s.camera);
   const size = useThree((s) => s.size);
 
+  const fit = useMemo(
+    () => (camera instanceof PerspectiveCamera ? fitDistance(camera, size.width / size.height, fitRadius) : MAX_DISTANCE),
+    [camera, size.width, size.height, fitRadius],
+  );
+
   useEffect(() => {
     if (touched.current || !(camera instanceof PerspectiveCamera)) return;
-    const d = fitDistance(camera, size.width / size.height, fitRadius);
+    const d = fit;
     camera.position.copy(TARGET).addScaledVector(VIEW_DIR, d);
     camera.lookAt(TARGET);
     ref.current?.target.copy(TARGET);
     ref.current?.update();
-  }, [camera, size.width, size.height, fitRadius]);
+  }, [camera, fit]);
 
   const clamp = () => {
     const c = ref.current;
     if (!c) return;
     const t = c.target;
     const d = Math.hypot(t.x, t.z);
-    if (d > PAN_LIMIT || t.y !== 0) {
+    if (d > PAN_LIMIT || t.y !== TARGET_Y) {
       const k = d > PAN_LIMIT ? PAN_LIMIT / d : 1;
       const dx = t.x * k - t.x;
       const dz = t.z * k - t.z;
-      const dy = -t.y;
-      t.set(t.x + dx, 0, t.z + dz);
+      const dy = TARGET_Y - t.y;
+      t.set(t.x + dx, TARGET_Y, t.z + dz);
       c.object.position.set(c.object.position.x + dx, c.object.position.y + dy, c.object.position.z + dz);
     }
   };
@@ -56,10 +66,11 @@ export function CameraRig({ fitRadius }: { fitRadius: number }) {
       zoomSpeed={0.8}
       panSpeed={0.8}
       screenSpacePanning={false}
-      minDistance={5}
-      maxDistance={19}
+      minDistance={0.9}
+      maxDistance={Math.max(MAX_DISTANCE, fit * 1.15)}
       minPolarAngle={0.28}
-      maxPolarAngle={1.12}
+      maxPolarAngle={1.22}
+      zoomToCursor
       onStart={() => {
         touched.current = true;
       }}

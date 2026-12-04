@@ -24,6 +24,7 @@ describe('player view', () => {
       devCards: s.players[0]!.devCards,
       newDevCards: s.players[0]!.newDevCards,
       victoryPoints: 0,
+      tradeRatios: { timber: 4, clay: 4, wool: 4, grain: 4, stone: 4 },
     });
   });
 

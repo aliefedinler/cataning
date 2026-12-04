@@ -1,4 +1,4 @@
-import { handSize, longestRoad, publicVictoryPoints, victoryPoints } from './queries';
+import { handSize, longestRoad, maritimeRatio, publicVictoryPoints, victoryPoints } from './queries';
 import type {
   Board,
   Building,
@@ -10,6 +10,7 @@ import type {
   Phase,
   PieceSupply,
   PlayerId,
+  Resource,
   ResourceBag,
   TradeOffer,
 } from './types';
@@ -36,6 +37,8 @@ export interface PrivatePlayerInfo {
   devCards: DevBag;
   newDevCards: DevBag;
   victoryPoints: number;
+  /** Bank trade ratio when giving each resource: 2, 3 or 4 depending on ports. */
+  tradeRatios: Record<Resource, number>;
 }
 
 export interface PlayerView {
@@ -88,6 +91,13 @@ export function getPlayerView(state: GameState, viewer: PlayerId | null): Player
           devCards: mine.devCards,
           newDevCards: mine.newDevCards,
           victoryPoints: victoryPoints(state, mine.id),
+          tradeRatios: {
+            timber: maritimeRatio(state, mine.id, 'timber'),
+            clay: maritimeRatio(state, mine.id, 'clay'),
+            wool: maritimeRatio(state, mine.id, 'wool'),
+            grain: maritimeRatio(state, mine.id, 'grain'),
+            stone: maritimeRatio(state, mine.id, 'stone'),
+          },
         }
       : null,
     buildings: state.buildings,
