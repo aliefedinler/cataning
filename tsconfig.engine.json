@@ -1,0 +1,10 @@
+{
+  "//": "Pure layers (engine + ai). No DOM and no Node types: browser or server globals fail to compile here.",
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "lib": ["ES2023"],
+    "types": []
+  },
+  "include": ["src/engine/**/*.ts", "src/ai/**/*.ts"],
+  "exclude": ["src/**/__tests__/**", "src/**/*.test.ts"]
+}

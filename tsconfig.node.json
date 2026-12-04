@@ -1,0 +1,9 @@
+{
+  "//": "Tests, scripts and tool configs. Node types allowed.",
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "lib": ["ES2023"],
+    "types": ["node"]
+  },
+  "include": ["src/**/__tests__/**/*.ts", "src/**/*.test.ts", "scripts/**/*.ts", "vitest.config.ts"]
+}
