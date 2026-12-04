@@ -260,7 +260,9 @@ export function placeActors(terrain: Terrain, center: Vec2, seed: number, props:
           const f = forward(h);
           const spot = { x: mine.x + f.x * 0.2 * mine.scale, z: mine.z + f.z * 0.2 * mine.scale };
           if (i < headings.length - 1 && hexNorm(spot.x - center.x, spot.z - center.z, TOP_APOTHEM) > 0.95) continue;
-          clear(spot.x, spot.z, 0.08, [mine]);
+          // Never clear away the peak the rope miner hangs on: he would be left dangling in the air.
+          if (peak && i < headings.length - 1 && Math.hypot(spot.x - peak.x, spot.z - peak.z) < 0.08 + FOOTPRINT.peak * peak.scale * 0.7) continue;
+          clear(spot.x, spot.z, 0.08, peak ? [mine, peak] : [mine]);
           actors.push(person('pickMiner', spot, yawToward({ x: mine.x - spot.x, z: mine.z - spot.z }) + jitter));
           break;
         }

@@ -15,7 +15,7 @@ export { getPlayerView, redactEvent, redactEvents, type PlayerView, type PublicP
 export { replay } from './replay';
 export { checkInvariants } from './invariants';
 export * as queries from './queries';
-export { getTopology, STANDARD_TOPOLOGY, type Topology } from './topology';
+export { getTopology, portsAtVertex, STANDARD_TOPOLOGY, type Topology } from './topology';
 export * as bags from './bag';
 export * as constants from './constants';
 export { pips } from './constants';

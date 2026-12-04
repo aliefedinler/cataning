@@ -72,4 +72,25 @@ describe('villagers', () => {
       expect(actors.filter((a) => a.kind === 'sheep').length).toBeGreaterThanOrEqual(3);
     }
   });
+
+  it('the rope miner always has his peak, and every worker keeps the prop he works at', () => {
+    const needs: Partial<Record<ActorKind, { prop: string; within: number }>> = {
+      ropeMiner: { prop: 'peak', within: 0.25 },
+      pickMiner: { prop: 'mine', within: 0.3 },
+      brickMolder: { prop: 'claypit', within: 0.3 },
+    };
+    for (let seed = 1; seed <= 1500; seed++) {
+      for (const t of ['mountains', 'hills'] as const) {
+        for (const d of [1, 0.5]) {
+          const { actors, props } = life(t, seed, d);
+          for (const a of actors) {
+            const n = needs[a.kind];
+            if (!n) continue;
+            const ok = props.some((p) => p.kind === n.prop && Math.hypot(p.x - a.x, p.z - a.z) < n.within);
+            expect(ok, `${a.kind} without ${n.prop}, ${t} seed ${seed} density ${d}`).toBe(true);
+          }
+        }
+      }
+    }
+  });
 });

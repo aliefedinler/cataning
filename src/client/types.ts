@@ -1,3 +1,4 @@
+import type { BotLevel } from '../ai';
 import type { Action, GameEvent, LegalMoves, PlayerId, PlayerView, RuleError } from '../engine';
 
 /**
@@ -11,6 +12,8 @@ import type { Action, GameEvent, LegalMoves, PlayerId, PlayerView, RuleError } f
 export interface Seat {
   kind: 'human' | 'bot';
   name: string;
+  /** Bot strength; Medium when absent (saves from before Milestone 4). */
+  level?: BotLevel;
 }
 
 export interface LoggedEvent {

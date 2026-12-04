@@ -1,4 +1,4 @@
-import { createBasicBot, nextActor, type Bot } from '../ai';
+import { createBot, nextActor, type Bot } from '../ai';
 import {
   applyAction,
   bags,
@@ -58,7 +58,7 @@ export class LocalClient implements GameClient {
     this.seats = options.seats;
     this.seed = options.seed;
     this.state = createGame(LocalClient.createOptions(options));
-    this.bots = options.seats.map((s, i) => (s.kind === 'bot' ? createBasicBot(i, options.seed) : null));
+    this.bots = options.seats.map((s, i) => (s.kind === 'bot' ? createBot(i, options.seed, s.level ?? 'medium') : null));
     this.record(this.state.actionCount === 0 ? [{ type: 'GAME_CREATED', firstPlayer: this.state.currentPlayer, setupOrder: this.setupOrder() }] : []);
     for (const a of saved ?? []) {
       const r = applyAction(this.state, a);

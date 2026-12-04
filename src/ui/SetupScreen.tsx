@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { BOT_LEVELS, type BotLevel } from '../ai';
 import type { Seat } from '../client';
 import { createGame } from '../engine';
 import { GameCanvas, QUALITIES, type Quality } from '../render';
@@ -6,14 +7,15 @@ import { Swatch } from './components';
 import { loadSave, useSession, type Layout } from './store';
 
 const BOT_NAMES = ['Marlo', 'Tansy', 'Rook', 'Wren'];
+const LEVEL_LABEL: Record<BotLevel, string> = { easy: 'Easy', medium: 'Medium', hard: 'Hard' };
 const QUALITY_LABEL: Record<Quality, string> = { low: 'Low', medium: 'Medium', high: 'High' };
 
 function defaultSeats(): Seat[] {
   return [
     { kind: 'human', name: 'You' },
-    { kind: 'bot', name: BOT_NAMES[1]! },
-    { kind: 'bot', name: BOT_NAMES[2]! },
-    { kind: 'bot', name: BOT_NAMES[3]! },
+    { kind: 'bot', name: BOT_NAMES[1]!, level: 'medium' },
+    { kind: 'bot', name: BOT_NAMES[2]!, level: 'medium' },
+    { kind: 'bot', name: BOT_NAMES[3]!, level: 'medium' },
   ];
 }
 
@@ -67,12 +69,21 @@ export function SetupScreen() {
                       role="radio"
                       aria-checked={s.kind === k}
                       className={s.kind === k ? 'on' : ''}
-                      onClick={() => setSeat(i, { kind: k, name: k === 'bot' && s.kind !== 'bot' ? BOT_NAMES[i]! : s.name })}
+                      onClick={() => setSeat(i, { kind: k, level: s.level ?? 'medium', name: k === 'bot' && s.kind !== 'bot' ? BOT_NAMES[i]! : s.name })}
                     >
                       {k === 'human' ? 'Human' : 'Bot'}
                     </button>
                   ))}
                 </div>
+                {s.kind === 'bot' && (
+                  <div className="seg level" role="radiogroup" aria-label={`${s.name || `Player ${i + 1}`} difficulty`}>
+                    {BOT_LEVELS.map((l) => (
+                      <button key={l} type="button" role="radio" aria-checked={(s.level ?? 'medium') === l} className={(s.level ?? 'medium') === l ? 'on' : ''} onClick={() => setSeat(i, { level: l })}>
+                        {LEVEL_LABEL[l]}
+                      </button>
+                    ))}
+                  </div>
+                )}
               </div>
             ))}
           </div>
