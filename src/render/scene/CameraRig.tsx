@@ -1,5 +1,5 @@
 import { OrbitControls } from '@react-three/drei';
-import { useThree } from '@react-three/fiber';
+import { useFrame, useThree } from '@react-three/fiber';
 import { useEffect, useMemo, useRef, type ComponentRef } from 'react';
 import { PerspectiveCamera, Vector3 } from 'three';
 
@@ -7,6 +7,10 @@ import { PerspectiveCamera, Vector3 } from 'three';
 const PAN_LIMIT = 4.4;
 /** Farthest zoom-out on a wide screen; narrow (portrait) screens may go farther so the whole island fits. */
 const MAX_DISTANCE = 19;
+/** Camera near plane = distance to the orbit target × this, kept within [NEAR_MIN, NEAR_MAX]. */
+const NEAR_PER_DISTANCE = 0.03;
+const NEAR_MIN = 0.02;
+const NEAR_MAX = 0.5;
 /** Default view direction (from target toward camera): a 3/4 tabletop angle. */
 const VIEW_DIR = new Vector3(0, 10.2, 9.4).normalize();
 /** The orbit target stays on the tile-top plane, so close zooms land on the land, not under it. */
@@ -39,6 +43,19 @@ export function CameraRig({ fitRadius }: { fitRadius: number }) {
     ref.current?.target.copy(TARGET);
     ref.current?.update();
   }, [camera, fit]);
+
+  // Near plane follows the zoom. A fixed near of 0.02 (needed to stand 0.9 from a villager) leaves
+  // under one depth-buffer step between a sign's face and its board at the default distance, which
+  // shows as flicker while zooming. Scaling near with distance keeps depth precision roughly constant.
+  useFrame(() => {
+    const c = ref.current;
+    if (!c || !(camera instanceof PerspectiveCamera)) return;
+    const near = Math.min(NEAR_MAX, Math.max(NEAR_MIN, camera.position.distanceTo(c.target) * NEAR_PER_DISTANCE));
+    if (Math.abs(near - camera.near) > camera.near * 0.02) {
+      camera.near = near;
+      camera.updateProjectionMatrix();
+    }
+  });
 
   const clamp = () => {
     const c = ref.current;

@@ -9,6 +9,8 @@ import { YawToCamera } from './Billboard';
 
 const board = new CylinderGeometry(SIGN_RADIUS, SIGN_RADIUS, 0.04, 40).rotateX(Math.PI / 2);
 const face = new CircleGeometry(SIGN_RADIUS * 0.97, 40);
+/** Face sits 3 mm proud of the board's front (0.02). */
+const FACE_Z = 0.023;
 /** Lean the sign back so its face points up toward the usual camera, not out at the horizon. */
 const LEAN = -0.42;
 const boardMaterial = new MeshStandardMaterial({ color: WOOD_DARK, roughness: 0.85 });
@@ -18,7 +20,17 @@ function faceMaterial(kind: PortKind): MeshStandardMaterial {
   let m = faceMaterials.get(kind);
   if (!m) {
     // A little self-light keeps the sign readable on the shadowed side of the island.
-    m = new MeshStandardMaterial({ map: portTexture(kind), roughness: 0.8, emissive: 0xffffff, emissiveMap: portTexture(kind), emissiveIntensity: 0.22 });
+    m = new MeshStandardMaterial({
+      map: portTexture(kind),
+      roughness: 0.8,
+      emissive: 0xffffff,
+      emissiveMap: portTexture(kind),
+      emissiveIntensity: 0.22,
+      // The face is a decal on the board: pull it forward in depth so it never fights the board.
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+      polygonOffsetUnits: -4,
+    });
     faceMaterials.set(kind, m);
   }
   return m;
@@ -38,7 +50,7 @@ export function Ports({ ports, shadows }: { ports: PortLayout[]; shadows: boolea
             <YawToCamera position={[s.x, s.y, s.z]}>
               <group rotation={[LEAN, 0, 0]}>
                 <mesh geometry={board} material={boardMaterial} castShadow={shadows} />
-                <mesh geometry={face} material={faceMaterial(p.kind)} position={[0, 0, 0.0205]} />
+                <mesh geometry={face} material={faceMaterial(p.kind)} position={[0, 0, FACE_Z]} />
               </group>
             </YawToCamera>
           </group>

@@ -20,7 +20,8 @@ export type ActorKind =
   | 'ropeMiner' // mountains: hangs from a rope on a peak, swinging a pickaxe
   | 'pickMiner' // mountains: works the mine entrance, cart beside him
   | 'camel' // desert: walks a slow loop over the dunes
-  | 'woodcutter'; // forest: splits logs on a stump
+  | 'woodcutter' // forest: splits logs on a stump
+  | 'sheep'; // pasture: grazes, now and then looks up
 
 export interface Point3 {
   x: number;
@@ -67,6 +68,9 @@ export interface TileLife {
 /** Standing height of a person, in world units (a hex is 1 unit corner to center). */
 export const PERSON_HEIGHT = 0.155;
 
+/** Mid-range scale of the sheep props; a sheep actor's scale is relative to it. */
+const SHEEP_PROP_SCALE = 1.375;
+
 /** Local +z of a model turned by `yaw`, in world x/z. */
 export function forward(yaw: number): Vec2 {
   return { x: Math.sin(yaw), z: Math.cos(yaw) };
@@ -96,7 +100,7 @@ function onTile(u: number, v: number, margin = 0.05): boolean {
 
 /**
  * Inhabitants for one tile, plus the props that remain once they have room.
- * `density` < 1 (low quality) keeps only the first actor per tile.
+ * `density` < 1 (low quality) keeps only the first worker per tile; animals always stay.
  */
 export function placeActors(terrain: Terrain, center: Vec2, seed: number, props: PropInstance[], density = 1): TileLife {
   const rand = new Rand(seed ^ 0x5bd1e995);
@@ -104,6 +108,8 @@ export function placeActors(terrain: Terrain, center: Vec2, seed: number, props:
   const y = (x: number, z: number) => groundY(terrain, seed, center, x, z);
   let kept = props;
   const actors: Actor[] = [];
+  /** Animals are cheap and stay at every quality level. */
+  const animals: Actor[] = [];
   const effects: Effect[] = [];
 
   /** Drop props whose footprint overlaps a disc (world x/z), except `keep`. */
@@ -148,14 +154,20 @@ export function placeActors(terrain: Terrain, center: Vec2, seed: number, props:
       break;
     }
     case 'pasture': {
-      const sheep = kept.filter((p) => p.kind === 'sheep');
-      for (const s of sheep) {
-        // Stand beside the sheep (its local ±z), on whichever side has room.
+      // The flock placed as props becomes animated: same spots, turned to face along their length.
+      const flock = kept.filter((p) => p.kind === 'sheep');
+      kept = kept.filter((p) => p.kind !== 'sheep');
+      for (const s of flock) {
+        animals.push({ kind: 'sheep', x: s.x, y: s.y, z: s.z, yaw: s.yaw + Math.PI / 2, scale: s.scale / SHEEP_PROP_SCALE, phase: rand.next(), ground });
+      }
+      for (const s of flock) {
+        // Stand at the sheep's flank (its local ±z as a prop), on whichever side has room.
         const side = forward(s.yaw);
-        const cands = [1, -1].map((k) => ({ x: s.x + side.x * 0.1 * s.scale * k, z: s.z + side.z * 0.1 * s.scale * k }));
+        const gap = 0.075 * (s.scale / SHEEP_PROP_SCALE);
+        const cands = [1, -1].map((k) => ({ x: s.x + side.x * gap * k, z: s.z + side.z * gap * k }));
         const spot = cands.find((c) => onTile(c.x - center.x, c.z - center.z, 0.02));
         if (!spot) continue;
-        clear(spot.x, spot.z, 0.06, [s]);
+        clear(spot.x, spot.z, 0.06);
         actors.push(person('shearer', spot, yawToward({ x: s.x - spot.x, z: s.z - spot.z })));
         break;
       }
@@ -196,14 +208,18 @@ export function placeActors(terrain: Terrain, center: Vec2, seed: number, props:
       }
       const pit = pit0;
       if (pit && density >= 1) {
-        // Kneel on the pit's rim: away from the tile center if there's room, else wherever there is.
+        // Kneel at the pit's edge: away from the tile center if there's room, else wherever there is.
         const out = Math.atan2(pit.z - center.z, pit.x - center.x);
         for (const turn of [0, 1, -1, 2, -2, 3]) {
           const a = out + (turn * Math.PI) / 3;
           const spot = { x: pit.x + Math.cos(a) * 0.15 * pit.scale, z: pit.z + Math.sin(a) * 0.15 * pit.scale };
           if (!onTile(spot.x - center.x, spot.z - center.z, 0)) continue;
+          // Pit on his left, so the mold board in front of him stands on firm ground.
+          const yaw = yawToward({ x: pit.x - spot.x, z: pit.z - spot.z }) - Math.PI / 2;
+          const f = forward(yaw);
           clear(spot.x, spot.z, 0.06, [pit]);
-          actors.push(person('brickMolder', spot, yawToward({ x: pit.x - spot.x, z: pit.z - spot.z })));
+          clear(spot.x + f.x * 0.055, spot.z + f.z * 0.055, 0.05, [pit]);
+          actors.push(person('brickMolder', spot, yaw));
           break;
         }
       }
@@ -264,5 +280,5 @@ export function placeActors(terrain: Terrain, center: Vec2, seed: number, props:
       break;
     }
   }
-  return { props: kept, actors: density >= 1 ? actors : actors.slice(0, 1), effects };
+  return { props: kept, actors: [...(density >= 1 ? actors : actors.slice(0, 1)), ...animals], effects };
 }

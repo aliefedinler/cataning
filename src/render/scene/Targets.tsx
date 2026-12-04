@@ -49,7 +49,9 @@ const ghostMaterial = new MeshStandardMaterial({
   flatShading: true,
   transparent: true,
   opacity: 0.6,
-  depthWrite: false,
+  // Writing depth keeps the ghost's own faces in order (no shimmer as the camera moves);
+  // the glowing markers ignore depth, so they still show through it.
+  depthWrite: true,
   emissive: new Color(0xffffff),
   emissiveIntensity: 0.15,
 });

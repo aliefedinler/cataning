@@ -11,7 +11,7 @@ const life = (t: Terrain, seed: number, density = 1) => placeActors(t, center, s
 /** Who works where. The user asked for each of these by name. */
 const EXPECTED: Record<Terrain, ActorKind[]> = {
   fields: ['harvester', 'gatherer'],
-  pasture: ['shearer'],
+  pasture: ['shearer', 'sheep'],
   hills: ['brickCarrier', 'brickMolder'],
   mountains: ['ropeMiner', 'pickMiner'],
   desert: ['camel'],
@@ -43,7 +43,7 @@ describe('villagers', () => {
     for (let seed = 1; seed < 40; seed += 3) {
       const { actors, props } = life(t, seed);
       for (const a of actors) {
-        if (a.kind === 'camel' || a.kind === 'ropeMiner') continue; // walks a loop / hangs on the peak
+        if (a.kind === 'camel' || a.kind === 'ropeMiner' || a.kind === 'sheep') continue; // walks a loop / hangs on the peak / was a prop
         for (const p of props) {
           // Work props (kiln, stump, cart, ...) sit right next to their worker on purpose, so only
           // check that nothing is planted on the worker's own spot.
@@ -59,7 +59,17 @@ describe('villagers', () => {
     expect(kinds).toContain('smoke');
   });
 
-  it('low quality keeps one worker per tile', () => {
-    for (const t of TERRAINS) expect(life(t, 8, 0.5).actors.length).toBeLessThanOrEqual(1);
+  it('low quality keeps one worker per tile, and every sheep', () => {
+    for (const t of TERRAINS) expect(life(t, 8, 0.5).actors.filter((a) => a.kind !== 'sheep').length).toBeLessThanOrEqual(1);
+    const flock = (d: number) => life('pasture', 8, d).actors.filter((a) => a.kind === 'sheep').length;
+    expect(flock(0.5)).toBeGreaterThan(0);
+  });
+
+  it('pasture sheep are animated, not props', () => {
+    for (let seed = 1; seed < 40; seed += 3) {
+      const { actors, props } = life('pasture', seed);
+      expect(props.some((p) => p.kind === 'sheep')).toBe(false);
+      expect(actors.filter((a) => a.kind === 'sheep').length).toBeGreaterThanOrEqual(3);
+    }
   });
 });

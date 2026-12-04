@@ -2,7 +2,7 @@
 
 A browser game about building villages and trading on a small hex island, styled as a living 3D tabletop diorama. The rules follow the classic hex-tile resource trading and building formula. Everything else (names, art, sound) is original.
 
-**Status:** Milestones 1–3 are done. You can play a full game in the browser against bots, or pass-and-play with friends on one device. The island is alive: villagers work every tile, and you can zoom in close to watch them. Smarter bot levels (Milestone 4) and sound come next.
+**Status:** Milestones 1–3 are done. You can play a full game in the browser against bots, or pass-and-play with friends on one device. The island is alive: villagers work every tile, and you can zoom in close to watch them. Zoom all the way in and they stop, turn to you and wave. Smarter bot levels (Milestone 4) and sound come next.
 
 ## Run it
 
@@ -35,7 +35,7 @@ The game saves after every move. Reloading offers **Continue saved game**.
 | Click a glowing spot | Place the piece shown (on touch: tap once to preview, again to place) |
 | Drag (one finger on touch) | Orbit |
 | Right-drag (two fingers on touch) | Pan, kept near the island |
-| Scroll / pinch | Zoom, toward the pointer. Zoom all the way in to watch the villagers |
+| Scroll / pinch | Zoom, toward the pointer. Zoom all the way in to watch the villagers; the ones in the middle of the view stop and wave |
 | `R` / `E` | Roll / end turn |
 | `Esc` | Leave build mode or close a dialog |
 | `H` | Hide or show the whole interface (for screenshots) |
