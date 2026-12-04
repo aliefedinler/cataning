@@ -13,7 +13,7 @@ function sourceFiles(dir: string): string[] {
   return readdirSync(dir).flatMap((name) => {
     const path = join(dir, name);
     if (statSync(path).isDirectory()) return name === '__tests__' ? [] : sourceFiles(path);
-    return path.endsWith('.ts') && !path.endsWith('.test.ts') ? [path] : [];
+    return /\.tsx?$/.test(path) && !path.endsWith('.test.ts') ? [path] : [];
   });
 }
 
@@ -43,6 +43,40 @@ describe('architecture', () => {
       const code = readFileSync(f, 'utf8');
       const imports = [...code.matchAll(/from ['"](\.\.\/engine[^'"]*)['"]/g)].map((m) => m[1]);
       for (const i of imports) expect(['../engine', '../engine/rng']).toContain(i);
+    }
+  });
+});
+
+/**
+ * Render and UI layering: the 3D scene reads game data passed in as props and
+ * never reaches into UI state, so it can be driven by a local game, a replay
+ * or (later) a network client. The UI talks to the render layer through its
+ * public index only.
+ */
+describe('render and ui layers', () => {
+  const renderFiles = sourceFiles(join(root, 'src', 'render'));
+  const uiFiles = sourceFiles(join(root, 'src', 'ui'));
+  const importsOf = (file: string) => [...readFileSync(file, 'utf8').matchAll(/from ['"]([^'"]+)['"]/g)].map((m) => m[1]!);
+
+  it('finds the render and ui files', () => {
+    expect(renderFiles.length).toBeGreaterThan(10);
+    expect(uiFiles.length).toBeGreaterThan(2);
+  });
+
+  it.each(renderFiles.map((f) => [relative(root, f), f]))('%s does not import UI code or UI state', (_name, file) => {
+    for (const i of importsOf(file)) {
+      expect(i).not.toMatch(/(^|\/)ui(\/|$)/);
+      expect(i).not.toBe('zustand');
+    }
+  });
+
+  it.each(uiFiles.map((f) => [relative(root, f), f]))('%s only uses the render layer through its index', (_name, file) => {
+    for (const i of importsOf(file).filter((x) => x.includes('render'))) expect(i).toBe('../render');
+  });
+
+  it('the engine and bots never import the render or ui layers', () => {
+    for (const f of pureFiles) {
+      for (const i of importsOf(f)) expect(i).not.toMatch(/(^|\/)(render|ui)(\/|$)/);
     }
   });
 });

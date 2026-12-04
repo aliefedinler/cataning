@@ -7,7 +7,7 @@ Architecture choices and rule interpretations, with reasons. Newest milestone at
 - **Working title `HEX_GAME`.** Name to be picked from the Milestone 0 list (or another).
 - **No trademarked names or original game text anywhere.** Card, award and robber names are original placeholders (see README). Internal ids are mechanical so the theme can rename things in the UI only.
 - **Fixed layout is our own.** The "beginner" board option uses a layout designed for this project (balanced pips, no touching red numbers, no touching equal numbers), not the published starter map. Port positions use our own even spacing around the coast.
-- **Assets:** procedural or CC0 only, logged in CREDITS.md. Fonts: SIL OFL proposed in M0 (needed from M3). Audio: own Web Audio mixer instead of Howler (proposed in M0).
+- **Assets:** procedural or CC0 only, logged in CREDITS.md. Fonts: SIL OFL allowed (approved with the M0 plan; first one bundled in M3). Audio: own Web Audio mixer instead of Howler (approved with the M0 plan).
 
 ## Architecture (Milestone 1)
 
@@ -42,3 +42,26 @@ Where the prompt and the official base rules differ or are silent, the official 
 - **Road award:** longest trail (no edge used twice; loops count). An opponent's building cuts a road (a path can end there but not pass through). Needs 5+. The holder keeps it on a tie; others must beat it. After a cut: if the holder still has 5+ and no one is longer, the holder keeps it (including a tie); otherwise it goes to the single longest road of 5+, or is set aside if several players tie.
 - **Army award:** 3+ Wardens played; holder keeps ties.
 - **Winning:** checked after every action and when a turn starts. Only the current player can win. A player pushed to 10 during someone else's turn wins when their own turn begins.
+
+## Rendering (Milestone 2)
+
+- **Everything on the board is procedural.** No model, texture or font files. Tiles, island base, docks and the 16 decoration models are built from code; token faces, port signs and resource icons are drawn on a 2D canvas.
+- **One height function per terrain** (`terrainHeight`) shapes both the tile mesh and where decorations stand, so props always sit on the ground. Heights are exactly 0 on the tile rim (tiles line up, walls stay simple) and inside a central clearing (tokens and, later, the Gloom stand level).
+- **Carved-board look:** each tile is a thick, bevelled piece with soil walls; a dark plate under the tiles shows as grooves between them; a sand beach slopes into the sea; the sea sits in a round wooden tray like a diorama base.
+- **Decoration placement is pure and tested** (`placeProps`): deterministic from a per-tile seed, stays inside the tile and clear of the token and the road edges, never overlaps, and always includes each terrain's landmark (kiln, mine, peaks, bones…). Tall props avoid the strip in front of the token so they never hide the number from the default camera.
+- **Decoration seed comes from public tile data**, not the game seed. A player's view hides the seed (it predicts dice), and the board must still look identical for everyone.
+- **Instancing:** each decoration kind is one merged, vertex-colored geometry drawn as one instanced mesh, so the whole board's trees are one draw call.
+- **Tokens stand on short pegs and turn to face the camera** (all tokens and port signs share the camera's heading), so they read upright from any orbit angle. 6 and 9 are underlined. 6 and 8 are red and bigger; pips show the odds. Number colors pass WCAG AA contrast (tested).
+- **Ports:** a dock out in the water with two gangways to the two coast corners that can use it, and a round sign (resource icon + 2:1, or 3:1 any).
+- **Ocean:** a custom shader. Depth color and foam come from the distance to the island, computed as a union of hexagon distance fields, so foam hugs the real coast for any board shape.
+- **No runtime network requests.** drei's `Text` (fetches a default font from a CDN) and `Environment` presets (fetch HDR images) are not used. Text uses the system serif stack until a bundled SIL OFL font arrives in Milestone 3.
+- **Camera:** orbit controls with distance, tilt and pan limits. Until the player moves it, the camera re-frames the island to fit any window shape.
+- **Quality presets** (Low / Medium / High) change pixel ratio, shadows, post-processing, decoration density and mesh detail. The starting preset is a cheap guess from the device (pointer type, cores, memory); no GPU benchmark downloads. Changing quality remounts the canvas, because shadow maps and MSAA are fixed when the WebGL context is created. Runtime adaptation and a settings screen are Milestone 8.
+- **Post-processing is lazy-loaded.** High: tilt-shift band, faint bloom, neutral tone mapping, vignette, MSAA. Medium: tone mapping, SMAA, vignette. Low: none, and the post-processing code (~100 KB gzipped) is never downloaded. First load is ~334 KB gzipped (target: under 450 KB); three.js is most of it.
+- **Neutral tone mapping** (Khronos PBR Neutral) instead of ACES, so the palette keeps its colors.
+- **Player colors changed from the M0 plan.** Okabe-Ito teal and sky blue both came too close to the sea under simulated color blindness. The colors are now Saffron, Ink, Violet and Mint: every pair stays above ΔE 25 (CIE76) under normal vision, protanopia, deuteranopia and tritanopia (Machado 2009 simulation, tested), and none uses the classic game's red/blue/white/orange set. Saffron is close to the wheat fields, so pieces get a dark outline and plinth in Milestone 3, plus per-player roof shapes and banner patterns.
+- **Layering is tested:** the render layer takes board data as props and never imports UI code or Zustand; the UI uses the render layer only through `src/render/index.ts`; the engine and bots never import either. In Milestone 2 the UI builds the board with `createGame` directly. The `GameClient` seam (local now, network at M9) arrives with Milestone 3, when there are actions to send.
+- **Third-party licenses:** `npm run build` writes `dist/THIRD_PARTY_LICENSES.txt` (every runtime package installed for the build, with its license text) and fails if a license is not on a permissive allow-list. Chosen over `rollup-plugin-license` because Vite 8 bundles with Rolldown and a 60-line script needs no plugin compatibility.
+- **Measured (this Mac, 2880×1800, High, before post-processing):** ~2.5 ms per frame for the scene, 209 draw calls including the shadow pass, ~70k triangles. Merging tokens and signs into fewer draw calls is a Milestone 8 item. Real phone testing is still to do.
+- **Dev-only profiling handle:** in `npm run dev`, `window.__hex` holds the R3F state (renderer, scene, camera). It is stripped from production builds.
+

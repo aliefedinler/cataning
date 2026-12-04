@@ -2,7 +2,7 @@
 
 A browser game about building villages and trading on a small hex island, styled as a living 3D tabletop diorama. The rules follow the classic hex-tile resource trading and building formula. Everything else (names, art, sound) is original.
 
-**Status:** Milestone 1 (rules engine) is done. The game plays in the console. The 3D board starts in Milestone 2.
+**Status:** Milestones 1–2 are done. The rules engine plays full games in the console, and the browser shows the 3D island (static board: terrain, number tokens, ports, ocean, camera). Playing in 3D comes in Milestone 3.
 
 ## Run it
 
@@ -10,12 +10,29 @@ Requires Node 22 or newer (developed on Node 26).
 
 ```bash
 npm install
-npm test              # 170+ rule tests, property tests, 100 headless bot games
+npm run dev           # 3D board at http://localhost:5173
+npm test              # rule tests, render-math tests, property tests, 100 headless bot games
 npm run typecheck     # strict TypeScript; the engine compiles with no DOM or Node types
+npm run build         # production build in dist/, plus dist/THIRD_PARTY_LICENSES.txt
+npm run preview       # serve the production build
 npm run play          # you (P0) against 3 bots in the console
 npm run play -- --auto            # watch 4 bots play a full game
 npm run simulate                  # bot tournament with invariant checks (default 100 games)
 ```
+
+### Browser (Milestone 2: static board)
+
+| Input | Does |
+|---|---|
+| Drag (one finger on touch) | Orbit |
+| Right-drag (two fingers on touch) | Pan, kept near the island |
+| Scroll / pinch | Zoom, within limits |
+| Hover a tile | Shows its terrain, resource and number in the panel |
+| `H` | Hide or show the panel (for clean screenshots) |
+
+The panel picks an island (type a seed or press **New island**), switches between a random board and the fixed **Beginner** board, and sets quality (Low / Medium / High; the starting value is guessed from the device). On small screens the panel starts collapsed.
+
+The address bar keeps the board, so a link reopens the same island: `?seed=demo&layout=random&quality=high`. Add `&ui=0` to start with the panel hidden.
 
 ### Console options
 
@@ -61,10 +78,15 @@ Standard base game for 3–4 players: 19 land hexes, 18 number tokens, 9 ports, 
 ```
 src/engine/   pure rules: no React, Three.js, DOM or Node. One JSON state, applyAction, events.
 src/ai/       bots. Read only their PlayerView; use the same actions as humans.
-scripts/      console game and simulation (Node).
+src/render/   3D scene (React Three Fiber). Reads board data from props; never changes rules.
+  layout.ts terrain.ts props.ts   pure math (world positions, terrain heights, decoration placement), unit-tested
+  geometry/                       procedural meshes: tiles, island base, docks, decoration models
+  scene/                          React components: tiles, props, tokens, ports, ocean, camera, effects
+src/ui/       React UI and its Zustand store (Milestone 2: the board panel).
+scripts/      console game, simulation, license file generator (Node).
 ```
 
-Planned: `src/render` (3D scene), `src/ui` (HUD, menus), `src/audio` (sound), `src/client` (local now, network later).
+Planned: `src/audio` (sound), `src/client` (GameClient: local now, network later; arrives with Milestone 3).
 
 ## Engine API
 

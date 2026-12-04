@@ -1,0 +1,11 @@
+{
+  "//": "Browser app: render + ui (+ the engine they import). DOM types allowed; Node types are not.",
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "lib": ["ES2023", "DOM", "DOM.Iterable"],
+    "jsx": "react-jsx",
+    "types": ["vite/client"]
+  },
+  "include": ["src/**/*.ts", "src/**/*.tsx"],
+  "exclude": ["src/**/__tests__/**", "src/**/*.test.ts"]
+}

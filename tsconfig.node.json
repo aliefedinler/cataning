@@ -5,5 +5,5 @@
     "lib": ["ES2023"],
     "types": ["node"]
   },
-  "include": ["src/**/__tests__/**/*.ts", "src/**/*.test.ts", "scripts/**/*.ts", "vitest.config.ts"]
+  "include": ["src/**/__tests__/**/*.ts", "src/**/*.test.ts", "scripts/**/*.ts", "vitest.config.ts", "vite.config.ts"]
 }
