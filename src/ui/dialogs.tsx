@@ -4,6 +4,7 @@ import { bags, RESOURCES, type Action, type PlayerId, type Resource, type Resour
 import { QUALITIES, type Quality } from '../render';
 import { Bag, Modal, ResourceIcon, Stepper, Swatch } from './components';
 import { AWARD_NAME, DEV_NAME, RESOURCE_NAME, ROBBER_NAME } from './names';
+import { usePrefs } from './prefs';
 import { SoundControls } from './sound';
 import { SAVE_KEY, useSession } from './store';
 import type { NameOf } from './text';
@@ -351,23 +352,16 @@ export function GameOver({ snap, name }: { snap: ClientSnapshot; name: NameOf })
   );
 }
 
-const QUALITY_LABEL: Record<Quality, string> = { low: 'Low', medium: 'Medium', high: 'High' };
+export const QUALITY_LABEL: Record<Quality, string> = { low: 'Low', medium: 'Medium', high: 'High' };
 
 export function Menu() {
-  const { quality, setQuality, open, quit, toggleUi, seed } = useSession();
+  const { open, quit, toggleUi, seed } = useSession();
   return (
     <Modal title="Menu" onClose={() => open(null)}>
       <div className="menu">
-        <div className="row" role="radiogroup" aria-label="Quality">
-          <span className="label">Quality</span>
-          {QUALITIES.map((q) => (
-            <button key={q} type="button" role="radio" aria-checked={quality === q} className={quality === q ? 'on' : ''} onClick={() => setQuality(q)}>
-              {QUALITY_LABEL[q]}
-            </button>
-          ))}
-        </div>
-        <SoundControls />
-        <p className="muted small">Island seed: {seed}</p>
+        <button type="button" onClick={() => open({ kind: 'settings' })}>
+          Settings
+        </button>
         <button type="button" onClick={() => open({ kind: 'help' })}>
           How to play
         </button>
@@ -387,6 +381,42 @@ export function Menu() {
         <button type="button" onClick={quit}>
           Back to title (game is saved)
         </button>
+        <p className="muted small">Island seed: {seed}</p>
+      </div>
+    </Modal>
+  );
+}
+
+/** Everything the player can tune: picture, sound, and the living world. */
+export function Settings() {
+  const { quality, setQuality, open } = useSession();
+  const prefs = usePrefs();
+  return (
+    <Modal title="Settings" onClose={() => open({ kind: 'menu' })}>
+      <div className="menu settings">
+        <h3>Picture</h3>
+        <div className="row" role="radiogroup" aria-label="Quality">
+          <span className="label">Quality</span>
+          {QUALITIES.map((q) => (
+            <button key={q} type="button" role="radio" aria-checked={quality === q} className={quality === q ? 'on' : ''} onClick={() => setQuality(q)}>
+              {QUALITY_LABEL[q]}
+            </button>
+          ))}
+        </div>
+        <label className="check">
+          <input type="checkbox" checked={prefs.autoQuality} onChange={(e) => prefs.set({ autoQuality: e.target.checked })} /> Lower quality by itself if the game
+          runs slowly
+        </label>
+        <h3>Sound</h3>
+        <SoundControls />
+        <h3>World</h3>
+        <label className="check">
+          <input type="checkbox" checked={prefs.dayNight} onChange={(e) => prefs.set({ dayNight: e.target.checked })} /> Day and night (an 8-minute day)
+        </label>
+        <label className="check">
+          <input type="checkbox" checked={prefs.weather} onChange={(e) => prefs.set({ weather: e.target.checked })} /> Weather (showers, mist, wind)
+        </label>
+        <p className="muted small">Keys: R roll · E end turn · T top view · V table view · M sound · H hide interface · Esc close</p>
       </div>
     </Modal>
   );

@@ -262,7 +262,7 @@ export function Log({ snap, name }: { snap: ClientSnapshot; name: NameOf }) {
       <button type="button" className="log-toggle" onClick={() => setOpen((o) => !o)} aria-expanded={open}>
         {open ? 'Hide log' : 'Log'}
       </button>
-      <ol ref={ref}>
+      <ol ref={ref} role="log" aria-live="polite" aria-label="Game log">
         {shown.map((l) => (
           <li key={l.seq}>{l.text}</li>
         ))}

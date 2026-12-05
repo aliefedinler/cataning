@@ -2,6 +2,7 @@ import { OrbitControls } from '@react-three/drei';
 import { useFrame, useThree } from '@react-three/fiber';
 import { useEffect, useMemo, useRef, type ComponentRef } from 'react';
 import { PerspectiveCamera, Spherical, Vector3 } from 'three';
+import { frame } from '../framing';
 
 /** How far the orbit target may wander from the island center when panning. */
 const PAN_LIMIT = 4.4;
@@ -38,6 +39,12 @@ const tiltLimits = (distance: number): [number, number] => {
 
 export type CameraView = 'table' | 'top';
 
+/** Screen space covered by the interface (CSS pixels), which framing keeps the island out of. */
+export interface ViewInsets {
+  top: number;
+  bottom: number;
+}
+
 /** A request to move to a preset view; bump `n` to ask again for the same view. */
 export interface CameraViewRequest {
   kind: CameraView;
@@ -59,27 +66,34 @@ interface Glide {
  * Until the player moves the camera, it re-frames the island whenever the
  * window changes shape. `view` glides to the 3/4 table view or straight down.
  */
-export function CameraRig({ fitRadius, view }: { fitRadius: number; view?: CameraViewRequest | undefined }) {
+export function CameraRig({ fitRadius, view, insets }: { fitRadius: number; view?: CameraViewRequest | undefined; insets?: ViewInsets | undefined }) {
   const ref = useRef<ComponentRef<typeof OrbitControls>>(null);
   const touched = useRef(false);
   const glide = useRef<Glide | null>(null);
   const camera = useThree((s) => s.camera);
   const size = useThree((s) => s.size);
 
+  const insetTop = insets?.top ?? 0;
+  const insetBottom = insets?.bottom ?? 0;
   const fits = useMemo(() => {
-    if (!(camera instanceof PerspectiveCamera)) return { table: MAX_DISTANCE, top: MAX_DISTANCE };
+    if (!(camera instanceof PerspectiveCamera)) {
+      const none = (t: Vector3) => ({ distance: MAX_DISTANCE, target: t.clone() });
+      return { table: none(TARGET), top: none(TOP_TARGET) };
+    }
     const aspect = size.width / size.height;
+    // The part of the screen the interface leaves free, in normalized device coordinates.
+    const free: [number, number] = [-1 + (2 * insetBottom) / size.height, 1 - (2 * insetTop) / size.height];
     return {
-      table: fitDistance(camera, aspect, fitRadius, TARGET, VIEW_DIR),
-      top: fitDistance(camera, aspect, fitRadius, TOP_TARGET, TOP_DIR),
+      table: frame(camera, aspect, fitRadius, TARGET, VIEW_DIR, free),
+      top: frame(camera, aspect, fitRadius, TOP_TARGET, TOP_DIR, free),
     };
-  }, [camera, size.width, size.height, fitRadius]);
+  }, [camera, size.width, size.height, fitRadius, insetTop, insetBottom]);
 
   useEffect(() => {
     if (touched.current || !(camera instanceof PerspectiveCamera)) return;
-    camera.position.copy(TARGET).addScaledVector(VIEW_DIR, fits.table);
-    camera.lookAt(TARGET);
-    ref.current?.target.copy(TARGET);
+    camera.position.copy(fits.table.target).addScaledVector(VIEW_DIR, fits.table.distance);
+    camera.lookAt(fits.table.target);
+    ref.current?.target.copy(fits.table.target);
     ref.current?.update();
   }, [camera, fits]);
 
@@ -88,9 +102,10 @@ export function CameraRig({ fitRadius, view }: { fitRadius: number; view?: Camer
     const c = ref.current;
     if (!view || !c) return;
     const top = view.kind === 'top';
-    const toTarget = (top ? TOP_TARGET : TARGET).clone();
+    const fit = top ? fits.top : fits.table;
+    const toTarget = fit.target.clone();
     const to = new Spherical().setFromVector3(top ? TOP_DIR : VIEW_DIR);
-    to.radius = top ? fits.top : fits.table;
+    to.radius = fit.distance;
     const from = new Spherical().setFromVector3(c.object.position.clone().sub(c.target));
     // Turn the short way round.
     while (to.theta - from.theta > Math.PI) to.theta -= Math.PI * 2;
@@ -164,7 +179,7 @@ export function CameraRig({ fitRadius, view }: { fitRadius: number; view?: Camer
       panSpeed={0.8}
       screenSpacePanning={false}
       minDistance={MIN_DISTANCE}
-      maxDistance={Math.max(MAX_DISTANCE, fits.table * 1.15, fits.top * 1.05)}
+      maxDistance={Math.max(MAX_DISTANCE, fits.table.distance * 1.15, fits.top.distance * 1.05)}
       minPolarAngle={0}
       maxPolarAngle={1.22}
       zoomToCursor
@@ -175,36 +190,4 @@ export function CameraRig({ fitRadius, view }: { fitRadius: number; view?: Camer
       onChange={clamp}
     />
   );
-}
-
-/**
- * Smallest camera distance (along `dir` from `target`) at which a circle of
- * `radius` on the table, plus some height, fits inside the view with a small margin.
- */
-function fitDistance(base: PerspectiveCamera, aspect: number, radius: number, target: Vector3, dir: Vector3): number {
-  const cam = base.clone();
-  cam.aspect = aspect;
-  cam.updateProjectionMatrix();
-  const points: Vector3[] = [];
-  for (let i = 0; i < 24; i++) {
-    const a = (i / 24) * Math.PI * 2;
-    for (const y of [0, 0.6]) points.push(new Vector3(Math.cos(a) * radius, y, Math.sin(a) * radius));
-  }
-  const fits = (d: number) => {
-    cam.position.copy(target).addScaledVector(dir, d);
-    cam.lookAt(target);
-    cam.updateMatrixWorld();
-    return points.every((p) => {
-      const v = p.clone().project(cam);
-      return Math.abs(v.x) < 0.96 && Math.abs(v.y) < 0.92;
-    });
-  };
-  let lo = 4;
-  let hi = 40;
-  for (let i = 0; i < 30; i++) {
-    const mid = (lo + hi) / 2;
-    if (fits(mid)) hi = mid;
-    else lo = mid;
-  }
-  return hi;
 }

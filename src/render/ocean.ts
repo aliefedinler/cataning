@@ -39,6 +39,8 @@ const vertex = /* glsl */ `
 
 const fragment = /* glsl */ `
   uniform float uTime;
+  uniform vec3 uTint;
+  uniform vec3 uGlint;
   uniform vec2 uHexes[${MAX_HEXES}];
   uniform int uHexCount;
   uniform float uApothem;
@@ -95,7 +97,8 @@ const fragment = /* glsl */ `
     float spec = pow(max(dot(N, H), 0.0), 90.0);
     float fres = pow(1.0 - max(dot(N, V), 0.0), 3.0);
     col *= 0.72 + 0.38 * diff;
-    col += vec3(1.0, 0.92, 0.75) * spec * 0.45;
+    col *= uTint;
+    col += uGlint * spec * 0.45;
     col = mix(col, uShallow * 1.1, fres * 0.25);
     col = mix(col, uFoam, foam);
     // Darker water hugging the tray wall.
@@ -134,6 +137,8 @@ export function createOceanMaterial({ hexCenters, radius, sunDirection }: OceanO
       uShallow: { value: new Color(OCEAN_SHALLOW) },
       uFoam: { value: new Color(FOAM) },
       uSunDir: { value: sunDirection.clone().normalize() },
+      uTint: { value: new Color(1, 1, 1) },
+      uGlint: { value: new Color(1, 0.92, 0.75) },
       fogColor: { value: new Color() },
       fogNear: { value: 1 },
       fogFar: { value: 1000 },

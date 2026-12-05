@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { nextHumanViewer } from './viewer';
 import { GameCanvas, type CameraView, type CameraViewRequest, type Pick } from '../render';
-import { DiscardDialog, EmbargoDialog, GameOver, Handoff, Help, Menu, OfferDialog, TradeDialog, VictimDialog, WindfallDialog } from './dialogs';
+import { DiscardDialog, EmbargoDialog, GameOver, Handoff, Help, Menu, OfferDialog, QUALITY_LABEL, Settings, TradeDialog, VictimDialog, WindfallDialog } from './dialogs';
 import { useGame } from './game';
 import { Actions, Hand, Log, Players, TopBar } from './hud';
 import { RollCenter, TurnBanner, useRollFx } from './juice';
-import { MuteButton, useGameSounds } from './sound';
+import { useHudInsets } from './insets';
+import { usePrefs } from './prefs';
+import { MuteButton, useGameSounds, useWorldSound } from './sound';
 import { SAVE_KEY, useSession } from './store';
 import { sound } from '../audio';
 import { actionForPick, targetsFor } from './targets';
@@ -13,7 +15,7 @@ import { actionForPick, targetsFor } from './targets';
 export function GameScreen() {
   const { snap, viewer, name, act } = useGame();
   const s = useSession();
-  const { client, mode, dialog, revealed, quality, uiHidden, error } = s;
+  const { client, mode, dialog, revealed, quality, uiHidden, error, notice } = s;
   const isBot = useCallback((p: number) => client?.seats[p]?.kind === 'bot', [client]);
 
   // Pass-and-play: whenever a different human must act, hand the device over.
@@ -86,6 +88,21 @@ export function GameScreen() {
   }, [s, viewer, snap, revealed, act, look]);
 
   useEffect(() => {
+    if (!notice) return;
+    const t = setTimeout(() => s.note(null), 6000);
+    return () => clearTimeout(t);
+  }, [notice, s]);
+
+  // Running slowly: step the quality down one level (if the player allows it).
+  const autoQuality = usePrefs((p) => p.autoQuality);
+  const onSlow = useCallback(() => {
+    const lower = quality === 'high' ? 'medium' : quality === 'medium' ? 'low' : null;
+    if (!lower) return;
+    s.setQuality(lower);
+    s.note(`Quality lowered to ${QUALITY_LABEL[lower]} to keep the game smooth. Change it in Settings.`);
+  }, [quality, s]);
+
+  useEffect(() => {
     if (!error) return;
     const t = setTimeout(() => s.fail(null), 3500);
     return () => clearTimeout(t);
@@ -93,6 +110,11 @@ export function GameScreen() {
 
   const roll = useRollFx(snap ?? null);
   useGameSounds(snap ?? null, viewer);
+  const insets = useHudInsets(uiHidden, viewer !== null && revealed);
+  const dayNight = usePrefs((p) => p.dayNight);
+  const weather = usePrefs((p) => p.weather);
+  const world = useMemo(() => ({ cycle: dayNight, weather }), [dayNight, weather]);
+  useWorldSound(world);
   if (!client || !snap) return null;
   const v = snap.view;
   const pieces = { buildings: v.buildings, roads: v.roads, robberHex: v.robberHex };
@@ -110,6 +132,9 @@ export function GameScreen() {
         onPick={onPick}
         hoveredHex={null}
         view={view}
+        insets={insets}
+        world={world}
+        onSlow={autoQuality && quality !== 'low' ? onSlow : undefined}
         roll={roll}
       />
       {!uiHidden && (
@@ -149,6 +174,11 @@ export function GameScreen() {
               {error}
             </div>
           )}
+          {notice && !error && (
+            <div className="toast notice" role="status">
+              {notice}
+            </div>
+          )}
         </>
       )}
       {showHand && <DiscardDialog key={`d${snap.view.actionCount}`} snap={snap} viewer={viewer} act={act} />}
@@ -158,6 +188,7 @@ export function GameScreen() {
       {showHand && dialog?.kind === 'windfall' && <WindfallDialog snap={snap} act={act} />}
       {showHand && dialog?.kind === 'embargo' && <EmbargoDialog viewer={viewer} act={act} />}
       {dialog?.kind === 'menu' && <Menu />}
+      {dialog?.kind === 'settings' && <Settings />}
       {dialog?.kind === 'help' && <Help />}
       {ended && <GameOver snap={snap} name={name} />}
       {viewer !== null && !revealed && !ended && <Handoff to={viewer} name={name} />}

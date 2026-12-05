@@ -7,12 +7,14 @@ import { placeProps } from '../props';
 import type { Point3 } from '../actors';
 import type { Stocks } from '../stock';
 import { QUALITY, type Quality } from '../quality';
-import { Backdrop } from './Backdrop';
+import { Boats, Clouds, glowMaterial, Gulls, NightLights, Rain, WINDOW_Y, type Lamp } from './Ambient';
 import { HexHighlight } from './HexHighlight';
 import { Island } from './Island';
-import { Lights } from './Lights';
 import { Ocean } from './Ocean';
+import { DOCK_DECK } from '../geometry/dock';
 import { Pieces, type PiecesData } from './Pieces';
+import { Sky } from './Sky';
+import type { WorldOptions } from '../../world';
 import { Ports } from './Ports';
 import { Props } from './Props';
 import { Tiles } from './Tiles';
@@ -34,13 +36,19 @@ export interface BoardSceneProps {
   onPick?: (pick: Pick) => void;
   /** The last dice roll, to show on the board (token bounce, paying hexes, rising cards). */
   roll?: RollFx | null;
+  /** Day and night cycle and weather on or off. Both on when absent. */
+  world?: WorldOptions;
 }
+
+const WORLD_DEFAULT: WorldOptions = { cycle: true, weather: true };
+/** Rain streaks per quality level. */
+const RAIN = { low: 120, medium: 320, high: 600 } as const;
 
 /**
  * Everything inside the canvas. Reads the board and pieces it is given and
  * reports clicks on legal spots through onPick; it never changes game state.
  */
-export function BoardScene({ board, quality, hoveredHex = null, onHoverHex, pieces, targets, onPick, roll = null }: BoardSceneProps) {
+export function BoardScene({ board, quality, hoveredHex = null, onHoverHex, pieces, targets, onPick, roll = null, world = WORLD_DEFAULT }: BoardSceneProps) {
   const q = QUALITY[quality];
   const layout = useMemo(() => boardLayout(board), [board]);
   const centers = useMemo(() => layout.hexes.map((h) => h.center), [layout]);
@@ -68,10 +76,22 @@ export function BoardScene({ board, quality, hoveredHex = null, onHoverHex, piec
     // Dev-only: lets the console watch the piles.
     if (import.meta.env.DEV) (window as unknown as { __stocks?: Stocks }).__stocks = stocks;
   }, [stocks]);
+  // Lights that come on at night: one in every building, one on each dock, the kilns.
+  const glow = useMemo(() => glowMaterial(), []);
+  const lamps = useMemo<Lamp[]>(() => {
+    const out: Lamp[] = [];
+    pieces?.buildings.forEach((b, v) => {
+      if (!b) return;
+      const p = layout.vertices[v]!;
+      out.push({ x: p.x, y: b.kind === 'city' ? WINDOW_Y + 0.07 : WINDOW_Y, z: p.z, size: b.kind === 'city' ? 0.42 : 0.32 });
+    });
+    for (const port of layout.ports) out.push({ x: port.dock.x, y: DOCK_DECK + 0.08, z: port.dock.z, size: 0.28 });
+    for (const e of life.effects) if (e.kind === 'kilnFire') out.push({ x: e.x, y: e.y, z: e.z, size: 0.26 });
+    return out;
+  }, [pieces?.buildings, layout, life.effects]);
   return (
     <>
-      <Backdrop />
-      <Lights shadows={q.shadows} shadowMapSize={q.shadowMapSize} />
+      <Sky shadows={q.shadows} shadowMapSize={q.shadowMapSize} options={world} />
       <Tray shadows={q.shadows} />
       <Ocean hexCenters={centers} segments={q.oceanSegments} />
       <Island coast={layout.coast} shadows={q.shadows} />
@@ -84,6 +104,11 @@ export function BoardScene({ board, quality, hoveredHex = null, onHoverHex, piec
       {pieces && <Pieces layout={layout} data={pieces} shadows={q.shadows} />}
       {targets && onPick && <Targets layout={layout} targets={targets} onPick={onPick} />}
       <HexHighlight center={hovered} />
+      <NightLights lamps={lamps} glow={glow} />
+      <Clouds />
+      <Gulls />
+      <Boats glow={glow} />
+      {world.weather && <Rain count={RAIN[quality]} />}
     </>
   );
 }

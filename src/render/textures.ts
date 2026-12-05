@@ -1,7 +1,7 @@
 import { CanvasTexture, SRGBColorSpace, type Texture } from 'three';
 import { pips, type PortKind } from '../engine';
 import { drawResourceIcon } from './icons';
-import { BACKDROP_BOTTOM, BACKDROP_TOP, RED_NUMBER, TOKEN_EDGE, TOKEN_FACE, TOKEN_TEXT, portColor } from './palette';
+import { RED_NUMBER, TOKEN_EDGE, TOKEN_FACE, TOKEN_TEXT, portColor } from './palette';
 
 /**
  * Canvas-drawn textures. Text uses the bundled Fraunces font (SIL OFL 1.1);
@@ -121,16 +121,3 @@ export function portTexture(kind: PortKind): Texture {
 }
 
 /** Soft vertical gradient behind the diorama, like a lit tabletop backdrop. */
-export function backdropTexture(): Texture {
-  const c = document.createElement('canvas');
-  c.width = 4;
-  c.height = 256;
-  const ctx = c.getContext('2d');
-  if (!ctx) throw new Error('2D canvas unavailable');
-  const g = ctx.createLinearGradient(0, 0, 0, 256);
-  g.addColorStop(0, css(BACKDROP_TOP));
-  g.addColorStop(1, css(BACKDROP_BOTTOM));
-  ctx.fillStyle = g;
-  ctx.fillRect(0, 0, 4, 256);
-  return toTexture(c);
-}

@@ -37,6 +37,10 @@ export const sound = {
     listeners.add(fn);
     return () => listeners.delete(fn);
   },
+  /** Tells the ambience what the world is doing (0..1 each). */
+  setWorld(rain: number, night: number, wind: number): void {
+    synth.setWorld(rain, night, wind);
+  },
   play(cues: Cue[]): void {
     if (cues.length) synth.play(cues);
   },

@@ -11,6 +11,7 @@ export type Dialog =
   | { kind: 'windfall' }
   | { kind: 'embargo' }
   | { kind: 'menu' }
+  | { kind: 'settings' }
   | { kind: 'help' };
 
 interface Session {
@@ -29,6 +30,8 @@ interface Session {
   mode: BuildMode | null;
   dialog: Dialog | null;
   error: string | null;
+  /** A short friendly message (not an error), shown for a few seconds. */
+  notice: string | null;
 
   setSeed(seed: string): void;
   setLayout(layout: Layout): void;
@@ -44,6 +47,7 @@ interface Session {
   setMode(mode: BuildMode | null): void;
   open(dialog: Dialog | null): void;
   fail(message: string | null): void;
+  note(message: string | null): void;
 }
 
 const WORDS = 'abcdefghjkmnpqrstuvwxyz23456789';
@@ -91,6 +95,7 @@ export const useSession = create<Session>((set, get) => ({
   mode: null,
   dialog: null,
   error: null,
+  notice: null,
 
   setSeed: (seed) => set({ seed: seed.trim() || randomSeed(), hovered: null }),
   setLayout: (layout) => set({ layout, hovered: null }),
@@ -122,6 +127,7 @@ export const useSession = create<Session>((set, get) => ({
   setMode: (mode) => set({ mode, dialog: null }),
   open: (dialog) => set({ dialog, mode: null }),
   fail: (error) => set({ error }),
+  note: (notice) => set({ notice }),
 }));
 
 // Keep the address bar in sync so a board can be shared or reloaded.

@@ -3,8 +3,34 @@ import { Color, Euler, InstancedMesh, Matrix4, MeshStandardMaterial, Quaternion,
 import { propGeometry } from '../geometry/models';
 import { hash2 } from '../noise';
 import { PROP_KINDS, type PropInstance, type PropKind } from '../props';
+import { windUniforms } from './live';
 
 const material = new MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.85 });
+
+/** Plants bend in the wind: the higher a vertex, the more it moves. Each plant has its own rhythm. */
+const SWAYS = new Set<PropKind>(['pine', 'bush', 'wheat', 'deadbush']);
+const swayMaterial = material.clone();
+swayMaterial.onBeforeCompile = (shader) => {
+  shader.uniforms.uTime = windUniforms.uTime;
+  shader.uniforms.uWind = windUniforms.uWind;
+  shader.vertexShader = shader.vertexShader
+    .replace('#include <common>', '#include <common>\nuniform float uTime;\nuniform float uWind;')
+    .replace(
+      '#include <begin_vertex>',
+      `#include <begin_vertex>
+      #ifdef USE_INSTANCING
+        vec2 sw = instanceMatrix[3].xz;
+      #else
+        vec2 sw = vec2(0.0);
+      #endif
+      float sh = max(position.y, 0.0);
+      float sp = uTime * (1.3 + uWind * 1.6) + sw.x * 1.7 + sw.y * 1.3;
+      float sa = sh * sh * (0.12 + 0.4 * uWind);
+      transformed.x += (sin(sp) + uWind * 0.6) * sa;
+      transformed.z += cos(sp * 0.8) * sa * 0.5;`,
+    );
+};
+swayMaterial.customProgramCacheKey = () => 'sway';
 
 /** All decoration on the board: one instanced mesh per prop kind. */
 export function Props({ instances, shadows }: { instances: PropInstance[]; shadows: boolean }) {
@@ -53,7 +79,7 @@ function PropBatch({ kind, instances, shadows }: { kind: PropKind; instances: Pr
   return (
     <instancedMesh
       ref={ref}
-      args={[propGeometry(kind), material, instances.length]}
+      args={[propGeometry(kind), SWAYS.has(kind) ? swayMaterial : material, instances.length]}
       castShadow={shadows}
       receiveShadow={shadows}
       raycast={() => null}

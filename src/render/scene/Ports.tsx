@@ -1,13 +1,13 @@
 import { useFrame } from '@react-three/fiber';
-import { useEffect, useMemo, useRef } from 'react';
-import { CircleGeometry, CylinderGeometry, MeshStandardMaterial, Vector3, type Group } from 'three';
-import type { ReactNode } from 'react';
-import type { PortKind } from '../../engine';
+import { useEffect, useMemo } from 'react';
+import { BufferGeometry, CircleGeometry, CylinderGeometry, Euler, InstancedMesh, Matrix4, MeshStandardMaterial, Quaternion, Vector3 } from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { RESOURCES, type PortKind } from '../../engine';
 import { buildDockGeometry, signPosition, SIGN_RADIUS } from '../geometry/dock';
 import type { PortLayout } from '../layout';
 import { WOOD_DARK } from '../palette';
 import { portTexture } from '../textures';
-import { YawToCamera } from './Billboard';
+import { atlasMaterial, makeAtlas, setCell, withCells } from './atlas';
 
 const board = new CylinderGeometry(SIGN_RADIUS, SIGN_RADIUS, 0.04, 40).rotateX(Math.PI / 2);
 const face = new CircleGeometry(SIGN_RADIUS * 0.97, 40);
@@ -23,60 +23,85 @@ const toCam = new Vector3();
 const here = new Vector3();
 const boardMaterial = new MeshStandardMaterial({ color: WOOD_DARK, roughness: 0.85 });
 const dockMaterial = new MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.9 });
-const faceMaterials = new Map<PortKind, MeshStandardMaterial>();
-function faceMaterial(kind: PortKind): MeshStandardMaterial {
-  let m = faceMaterials.get(kind);
-  if (!m) {
-    // A little self-light keeps the sign readable on the shadowed side of the island.
-    m = new MeshStandardMaterial({
-      map: portTexture(kind),
-      roughness: 0.8,
-      emissive: 0xffffff,
-      emissiveMap: portTexture(kind),
-      emissiveIntensity: 0.22,
-      // The face is a decal on the board: pull it forward in depth so it never fights the board.
-      polygonOffset: true,
-      polygonOffsetFactor: -2,
-      polygonOffsetUnits: -4,
-    });
-    faceMaterials.set(kind, m);
-  }
-  return m;
-}
+const KINDS: PortKind[] = ['any', ...RESOURCES];
 
-/** Docks with gangways, and a round sign showing the trade each one offers. */
+const _m = new Matrix4();
+const _f = new Matrix4().makeTranslation(0, 0, FACE_Z);
+const _q = new Quaternion();
+const _e = new Euler(0, 0, 0, 'YXZ');
+const _s = new Vector3(1, 1, 1);
+const _dir = new Vector3();
+
+/**
+ * Docks with gangways, and a round sign showing the trade each one offers.
+ * All docks are one merged mesh; boards and faces are one instanced mesh each
+ * (faces from a texture atlas), so the whole harbor costs three draw calls.
+ */
 export function Ports({ ports, shadows }: { ports: PortLayout[]; shadows: boolean }) {
-  const docks = useMemo(() => ports.map(buildDockGeometry), [ports]);
-  useEffect(() => () => docks.forEach((g) => g.dispose()), [docks]);
+  const n = Math.max(1, ports.length);
+  const built = useMemo(() => {
+    const parts = ports.map(buildDockGeometry);
+    const docks = parts.length ? mergeGeometries(parts, false)! : new BufferGeometry();
+    parts.forEach((g) => g.dispose());
+    const atlas = makeAtlas(KINDS.map(portTexture));
+    // A little self-light keeps the sign readable on the shadowed side of the island.
+    // The face is a decal on the board: pulled forward in depth so it never fights the board.
+    const faceMaterial = atlasMaterial(
+      new MeshStandardMaterial({
+        map: atlas.texture,
+        roughness: 0.8,
+        emissive: 0xffffff,
+        emissiveMap: atlas.texture,
+        emissiveIntensity: 0.22,
+        polygonOffset: true,
+        polygonOffsetFactor: -2,
+        polygonOffsetUnits: -4,
+      }),
+      atlas,
+      'port',
+    );
+    const faceGeo = withCells(face, n);
+    ports.forEach((p, i) => setCell(faceGeo, i, atlas.cell(KINDS.indexOf(p.kind))));
+    const boards = new InstancedMesh(board, boardMaterial, n);
+    const faces = new InstancedMesh(faceGeo, faceMaterial, n);
+    for (const m of [boards, faces]) {
+      m.frustumCulled = false;
+      m.raycast = () => {};
+    }
+    return { docks, boards, faces, atlas, faceGeo, faceMaterial, signs: ports.map(signPosition) };
+  }, [ports, n]);
+  useEffect(
+    () => () => {
+      built.docks.dispose();
+      built.atlas.texture.dispose();
+      built.faceGeo.dispose();
+      built.faceMaterial.dispose();
+    },
+    [built],
+  );
+
+  useFrame(({ camera }) => {
+    // Every sign turns to the camera's heading, and tips back to face the camera's height.
+    camera.getWorldDirection(_dir);
+    const yaw = Math.atan2(-_dir.x, -_dir.z);
+    built.signs.forEach((s, i) => {
+      here.set(s.x, s.y, s.z);
+      toCam.copy(camera.position).sub(here).normalize();
+      const elevation = Math.asin(Math.max(-1, Math.min(1, toCam.y)));
+      _q.setFromEuler(_e.set(-Math.min(LEAN_MAX, Math.max(LEAN_MIN, elevation)), yaw, 0));
+      _m.compose(here, _q, _s);
+      built.boards.setMatrixAt(i, _m);
+      built.faces.setMatrixAt(i, _m.multiply(_f));
+    });
+    built.boards.instanceMatrix.needsUpdate = true;
+    built.faces.instanceMatrix.needsUpdate = true;
+  });
+
   return (
     <group>
-      {ports.map((p, i) => {
-        const s = signPosition(p);
-        return (
-          <group key={p.edgeId}>
-            <mesh geometry={docks[i]} material={dockMaterial} castShadow={shadows} receiveShadow={shadows} />
-            <YawToCamera position={[s.x, s.y, s.z]}>
-              <Lean>
-                <mesh geometry={board} material={boardMaterial} castShadow={shadows} />
-                <mesh geometry={face} material={faceMaterial(p.kind)} position={[0, 0, FACE_Z]} />
-              </Lean>
-            </YawToCamera>
-          </group>
-        );
-      })}
+      <mesh geometry={built.docks} material={dockMaterial} castShadow={shadows} receiveShadow={shadows} />
+      <primitive object={built.boards} castShadow={shadows} />
+      <primitive object={built.faces} />
     </group>
   );
-}
-
-function Lean({ children }: { children: ReactNode }) {
-  const ref = useRef<Group>(null);
-  useFrame(({ camera }) => {
-    const g = ref.current;
-    if (!g) return;
-    g.getWorldPosition(here);
-    toCam.copy(camera.position).sub(here).normalize();
-    const elevation = Math.asin(Math.max(-1, Math.min(1, toCam.y)));
-    g.rotation.x = -Math.min(LEAN_MAX, Math.max(LEAN_MIN, elevation));
-  });
-  return <group ref={ref}>{children}</group>;
 }

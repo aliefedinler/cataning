@@ -22,6 +22,11 @@ export class Synth {
   private noise: AudioBuffer | null = null;
   private birdTimer: ReturnType<typeof setTimeout> | null = null;
   private ambienceOn = false;
+  /** What the world is doing (from src/world), which shapes the ambience. */
+  private world = { rain: 0, night: 0, wind: 0.15 };
+  private rainGain: GainNode | null = null;
+  private surfFilter: BiquadFilterNode | null = null;
+  private cricketTimer: ReturnType<typeof setTimeout> | null = null;
   private level = 0.7;
   private muted = false;
 
@@ -72,6 +77,15 @@ export class Synth {
     this.ambienceOn = on;
     if (!this.ctx || !this.amb) return;
     this.amb.gain.setTargetAtTime(on ? 0.55 : 0, this.ctx.currentTime, 0.6);
+  }
+
+  /** Rain hisses, the surf rises with the wind, crickets sing at night and birds only by day. */
+  setWorld(rain: number, night: number, wind: number): void {
+    this.world = { rain, night, wind };
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    this.rainGain?.gain.setTargetAtTime(rain * 0.22, t, 1.5);
+    this.surfFilter?.frequency.setTargetAtTime(480 + wind * 500, t, 2);
   }
 
   private applyLevel(): void {
@@ -292,18 +306,64 @@ export class Synth {
     hp.frequency.value = 3500;
     const foam = ctx.createGain();
     foam.gain.value = 0.12;
+    this.surfFilter = lp;
     surf.connect(lp).connect(swell);
     surf.connect(hp).connect(foam).connect(swell);
     swell.connect(this.amb!);
     surf.start();
+    // Rain: the same noise, band-limited to a soft hiss, faded in and out with the weather.
+    const rainHp = ctx.createBiquadFilter();
+    rainHp.type = 'highpass';
+    rainHp.frequency.value = 1400;
+    const rainLp = ctx.createBiquadFilter();
+    rainLp.type = 'lowpass';
+    rainLp.frequency.value = 7000;
+    this.rainGain = ctx.createGain();
+    this.rainGain.gain.value = 0;
+    surf.connect(rainHp).connect(rainLp).connect(this.rainGain).connect(this.amb!);
     this.setAmbience(this.ambienceOn);
+    this.setWorld(this.world.rain, this.world.night, this.world.wind);
     this.scheduleBird();
+    this.scheduleCricket();
+  }
+
+  private scheduleCricket(): void {
+    this.cricketTimer = setTimeout(
+      () => {
+        const w = this.world;
+        if (this.ctx && this.ctx.state === 'running' && this.ambienceOn && w.night > 0.5 && w.rain < 0.3) this.cricket(this.ctx.currentTime + 0.05);
+        this.scheduleCricket();
+      },
+      700 + Math.random() * 900,
+    );
+  }
+
+  /** A cricket: a quick burst of three or four high pulses. */
+  private cricket(t: number): void {
+    const ctx = this.ctx!;
+    const f = 4300 + Math.random() * 500;
+    const n = 3 + Math.floor(Math.random() * 2);
+    for (let i = 0; i < n; i++) {
+      const at = t + i * 0.045;
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0, at);
+      g.gain.linearRampToValueAtTime(0.012, at + 0.008);
+      g.gain.exponentialRampToValueAtTime(0.0001, at + 0.03);
+      g.connect(this.amb!);
+      const o = ctx.createOscillator();
+      o.type = 'sine';
+      o.frequency.value = f;
+      o.connect(g);
+      o.start(at);
+      o.stop(at + 0.04);
+    }
   }
 
   private scheduleBird(): void {
     this.birdTimer = setTimeout(
       () => {
-        if (this.ctx && this.ctx.state === 'running' && this.ambienceOn) this.bird(this.ctx.currentTime + 0.05);
+        const w = this.world;
+        if (this.ctx && this.ctx.state === 'running' && this.ambienceOn && w.night < 0.5 && w.rain < 0.3) this.bird(this.ctx.currentTime + 0.05);
         this.scheduleBird();
       },
       6000 + Math.random() * 12000,
@@ -334,6 +394,7 @@ export class Synth {
 
   dispose(): void {
     if (this.birdTimer) clearTimeout(this.birdTimer);
+    if (this.cricketTimer) clearTimeout(this.cricketTimer);
     void this.ctx?.close();
     this.ctx = null;
   }

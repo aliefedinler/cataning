@@ -107,3 +107,15 @@ describe('audio layer', () => {
   });
 });
 
+/** Time of day and weather are plain functions of the clock: no React, three, scene, UI or sound. */
+describe('world layer', () => {
+  const worldFiles = sourceFiles(join(root, 'src', 'world'));
+  it('finds the world files', () => expect(worldFiles.length).toBeGreaterThanOrEqual(1));
+  it.each(worldFiles.map((f) => [relative(root, f), f]))('%s imports nothing outside itself', (_name, file) => {
+    const imports = [...readFileSync(file, 'utf8').matchAll(/from ['"]([^'"]+)['"]/g)].map((m) => m[1]!);
+    for (const i of imports) expect(i.startsWith('./')).toBe(true);
+  });
+  it('sound does not depend on it (the UI passes the weather in)', () => {
+    for (const f of sourceFiles(join(root, 'src', 'audio'))) expect(readFileSync(f, 'utf8')).not.toMatch(/from ['"][^'"]*world['"]/);
+  });
+});

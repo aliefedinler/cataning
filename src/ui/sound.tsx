@@ -2,6 +2,7 @@ import { useEffect, useRef, useSyncExternalStore } from 'react';
 import { cuesFor, sound, type SoundSettings } from '../audio';
 import type { ClientSnapshot } from '../client';
 import type { PlayerId } from '../engine';
+import { worldAt, worldTime, type WorldOptions } from '../world';
 
 /** Starts the audio system (on the first click or key) and gives buttons a soft tick. */
 export function useSoundSystem(): void {
@@ -35,6 +36,20 @@ export function useGameSounds(snap: ClientSnapshot | null, viewer: PlayerId | nu
     // Only new events matter, and they always come with a new version.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [snap?.version]);
+}
+
+/** Keeps the ambience in step with the weather and time of day on screen (checked once a second). */
+export function useWorldSound(options: WorldOptions): void {
+  const { cycle, weather } = options;
+  useEffect(() => {
+    const tick = () => {
+      const w = worldAt(worldTime(), { cycle, weather });
+      sound.setWorld(w.weather.rain, w.sky.night, w.weather.wind);
+    };
+    tick();
+    const id = setInterval(tick, 1000);
+    return () => clearInterval(id);
+  }, [cycle, weather]);
 }
 
 export function useSoundSettings(): SoundSettings {

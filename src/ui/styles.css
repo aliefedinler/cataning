@@ -400,7 +400,7 @@ kbd {
   white-space: nowrap;
 }
 .pname small {
-  font-weight: 600;
+  font-weight: 700;
   color: var(--muted);
 }
 .vp {
@@ -534,7 +534,7 @@ kbd {
 .devcard em {
   font-style: normal;
   color: var(--muted);
-  font-weight: 600;
+  font-weight: 700;
 }
 .devcard .dnote {
   font-size: 11px;
@@ -844,6 +844,31 @@ kbd {
     width: 74px;
   }
 }
+/* Phones held upright: the players become one row of chips under the top bar,
+   so they no longer sit over the island. */
+@media (max-width: 600px) and (orientation: portrait) {
+  .players {
+    left: 60px;
+    right: 10px;
+    width: auto;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+    gap: 5px;
+  }
+  .pcard {
+    padding: 5px 7px;
+  }
+  .pcard.current {
+    transform: translateY(2px);
+  }
+  .ptop {
+    gap: 4px;
+  }
+  .pname small,
+  .awards {
+    display: none;
+  }
+}
 @media (max-height: 520px) {
   .players {
     top: 70px;
@@ -1056,4 +1081,24 @@ kbd {
 }
 .view-btns button[aria-pressed='true'] {
   color: var(--muted);
+}
+
+/* A friendly notice (not an error) */
+.toast.notice {
+  background: var(--paper);
+  border-color: var(--line);
+  color: inherit;
+  font-weight: 700;
+  max-width: min(520px, calc(100vw - 40px));
+  text-align: center;
+}
+.settings h3 {
+  margin: 10px 0 0;
+  font-size: 13px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.settings h3:first-child {
+  margin-top: 0;
 }

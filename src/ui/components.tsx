@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useEffect, useId, useRef, type ReactNode } from 'react';
 import { RESOURCES, type BagInput, type PlayerId, type Resource } from '../engine';
 import { drawResourceIcon, PLAYER_COLORS, RESOURCE_COLORS } from '../render';
 import { RESOURCE_NAME } from './names';
@@ -114,11 +114,39 @@ export function Stepper({ value, max, onChange, label }: { value: number; max: n
 }
 
 export function Modal({ title, children, onClose, wide }: { title: ReactNode; children: ReactNode; onClose?: () => void; wide?: boolean }) {
+  const id = useId();
+  const box = useRef<HTMLDivElement>(null);
+  // Keyboard users land inside the dialog, Tab stays inside it, and focus goes back where it was on close.
+  useEffect(() => {
+    const before = document.activeElement as HTMLElement | null;
+    const el = box.current;
+    const focusable = () => [...(el?.querySelectorAll<HTMLElement>('button:not([disabled]), input:not([disabled]), [tabindex]:not([tabindex="-1"])') ?? [])];
+    (focusable().find((f) => !f.classList.contains('x')) ?? el)?.focus();
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Tab') return;
+      const f = focusable();
+      if (!f.length) return;
+      const first = f[0]!;
+      const last = f[f.length - 1]!;
+      if (e.shiftKey && document.activeElement === first) {
+        e.preventDefault();
+        last.focus();
+      } else if (!e.shiftKey && document.activeElement === last) {
+        e.preventDefault();
+        first.focus();
+      }
+    };
+    el?.addEventListener('keydown', onKey);
+    return () => {
+      el?.removeEventListener('keydown', onKey);
+      before?.focus?.();
+    };
+  }, []);
   return (
     <div className="modal-back" onClick={onClose ? (e) => e.target === e.currentTarget && onClose() : undefined}>
-      <div className={`modal${wide ? ' wide' : ''}`} role="dialog" aria-modal="true">
+      <div ref={box} className={`modal${wide ? ' wide' : ''}`} role="dialog" aria-modal="true" aria-labelledby={id} tabIndex={-1}>
         <header>
-          <h2>{title}</h2>
+          <h2 id={id}>{title}</h2>
           {onClose && (
             <button type="button" className="x" aria-label="Close" onClick={onClose}>
               ×
