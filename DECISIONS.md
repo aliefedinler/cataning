@@ -4,7 +4,7 @@ Architecture choices and rule interpretations, with reasons. Newest milestone at
 
 ## Project
 
-- **Working title `HEX_GAME`.** Name to be picked from the Milestone 0 list (or another).
+- **Working title `HEX_GAME`**, until the name below was chosen.
 - **No trademarked names or original game text anywhere.** Card, award and robber names are original placeholders (see README). Internal ids are mechanical so the theme can rename things in the UI only.
 - **Fixed layout is our own.** The "beginner" board option uses a layout designed for this project (balanced pips, no touching red numbers, no touching equal numbers), not the published starter map. Port positions use our own even spacing around the coast.
 - **Assets:** procedural or CC0 only, logged in CREDITS.md. Fonts: SIL OFL allowed (approved with the M0 plan; first one bundled in M3). Audio: own Web Audio mixer instead of Howler (approved with the M0 plan).
@@ -142,5 +142,5 @@ Where the prompt and the official base rules differ or are silent, the official 
 - **Pictures are checked wherever they are read** (`parseAvatar`): only known icons and inline JPEG/PNG/WebP data under 120 KB pass. Never a URL, never SVG, so a picture can't load anything from elsewhere or run script. This matters most once pictures come over the network.
 - **The player color stays.** Icons sit on the player's color (dark or light ink for contrast), photos get a frame in it, so pictures always match the pieces on the board.
 - **The title screen remembers the table** (names, bots, levels, pictures) in localStorage (`hex.setup`).
-- **The name stays original.** The game is not called "Catan" (asked for once): that name is a registered trademark of its publisher, and using it in a public release would invite a takedown, which is why the project rule against it exists. A new original title is still open.
+- **The game is called CATANing** (the owner's decision, made after being advised against it). This reverses the project's earlier rule against using "Catan" anywhere. Risk: CATAN is a registered trademark of its publisher, and a name containing it, on a game with the same kind of rules, can draw a takedown or legal claim once released publicly. Everything else stays original: no official art, logos, card designs, icons or flavor text, and still no "Settlers". The save key in localStorage stays `hexgame.save.v1` so existing saves keep working.
 

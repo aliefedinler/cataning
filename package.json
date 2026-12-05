@@ -1,8 +1,8 @@
 {
-  "name": "hex-game",
+  "name": "cataning",
   "private": true,
   "version": "0.1.0",
-  "description": "HEX_GAME (working title): a 3D hex-island trading and building game.",
+  "description": "CATANing: a 3D hex-island trading and building game.",
   "type": "module",
   "engines": {
     "node": ">=22"

@@ -68,7 +68,7 @@ const parts = entries.map(({ pkg, dir }) => {
   return `${pkg.name} ${pkg.version}\nLicense: ${licenseOf(pkg)}\n${repoOf(pkg)}\n\n${text}\n`;
 });
 
-const header = `HEX_GAME third-party software\n\nThis build includes the following open-source packages.\n\n`;
+const header = `CATANing third-party software\n\nThis build includes the following open-source packages.\n\n`;
 const out = join(root, 'dist', 'THIRD_PARTY_LICENSES.txt');
 if (!existsSync(dirname(out))) throw new Error('dist/ not found: run vite build first');
 writeFileSync(out, header + parts.join(`\n${'-'.repeat(72)}\n\n`));

@@ -1,4 +1,4 @@
-# HEX_GAME (working title)
+# CATANing
 
 A browser game about building villages and trading on a small hex island, styled as a living 3D tabletop diorama. The rules follow the classic hex-tile resource trading and building formula. Everything else (names, art, sound) is original.
 

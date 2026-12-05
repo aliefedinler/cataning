@@ -49,7 +49,7 @@ export function SetupScreen() {
       {!uiHidden && <CameraButtons look={look} className="corner" />}
       {!uiHidden && (
         <div className="setup">
-          <h1>HEX_GAME</h1>
+          <h1>CATANing</h1>
           <p className="sub">A living tabletop island. Build, trade, and race to 10 points.</p>
 
           {saved && (

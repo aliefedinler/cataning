@@ -1,5 +1,5 @@
 /**
- * Console version of HEX_GAME (Milestone 1).
+ * Console version of CATANing (Milestone 1).
  *
  *   npm run play                       you (P0) vs 3 bots
  *   npm run play -- --auto             4 bots play a full game
@@ -155,7 +155,7 @@ async function humanTurn(read: LineReader, p: PlayerId): Promise<boolean> {
 }
 
 async function main() {
-  console.log(bold(`HEX_GAME console · seed "${seed}" · ${playerCount} players · ${values.fixed ? 'fixed' : 'random'} board`));
+  console.log(bold(`CATANing console · seed "${seed}" · ${playerCount} players · ${values.fixed ? 'fixed' : 'random'} board`));
   console.log(renderBoard(state));
   log(bold(`\nSetup: ${state.phase.kind === 'setup' ? state.phase.order.map((p) => `P${p}`).join(' → ') : ''}`));
 
