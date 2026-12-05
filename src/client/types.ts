@@ -9,11 +9,18 @@ import type { Action, GameEvent, LegalMoves, PlayerId, PlayerView, RuleError } f
  * The UI never sees a GameState.
  */
 
+/**
+ * How a player shows up in the interface: one of the built-in icons, or a
+ * small photo (a square JPEG data URL, about 128 px). Plain player color when absent.
+ */
+export type Avatar = { kind: 'icon'; icon: string } | { kind: 'photo'; src: string };
+
 export interface Seat {
   kind: 'human' | 'bot';
   name: string;
   /** Bot strength; Medium when absent (saves from before Milestone 4). */
   level?: BotLevel;
+  avatar?: Avatar;
 }
 
 export interface LoggedEvent {

@@ -1,7 +1,10 @@
 import { useEffect, useId, useRef, type ReactNode } from 'react';
+import type { Avatar, AvatarIcon } from '../client';
 import { RESOURCES, type BagInput, type PlayerId, type Resource } from '../engine';
 import { drawResourceIcon, PLAYER_COLORS, RESOURCE_COLORS } from '../render';
+import { ICON_ART } from './avatar-art';
 import { RESOURCE_NAME } from './names';
+import { useSession } from './store';
 
 const css = (hex: number) => `#${hex.toString(16).padStart(6, '0')}`;
 const iconCache = new Map<Resource, string>();
@@ -73,9 +76,35 @@ export function playerCss(p: PlayerId): string {
 }
 
 /** Player color chip with that player's pattern, so color is never the only cue. */
-export function Swatch({ p, size = 18 }: { p: PlayerId; size?: number }) {
+/** Dark or light ink for an icon on this player color. */
+const inkOn = (hex: number) => (((hex >> 16) & 255) * 0.3 + ((hex >> 8) & 255) * 0.55 + (hex & 255) * 0.15 > 120 ? '#231a13' : '#fbf6ec');
+
+/**
+ * A player's mark: their picture (photo or icon) framed in their color, or the
+ * plain color with its pattern. In a game the picture comes from the seat;
+ * pass `avatar` to show a specific one (`null` for plain color).
+ */
+export function Swatch({ p, size = 18, avatar }: { p: PlayerId; size?: number; avatar?: Avatar | null }) {
+  const fromSeat = useSession((s) => s.client?.seats[p]?.avatar);
+  const a = avatar === undefined ? fromSeat : (avatar ?? undefined);
   const info = PLAYER_COLORS[p % PLAYER_COLORS.length]!;
-  return <span className={`swatch pat-${info.pattern}`} style={{ ['--pc' as string]: css(info.hex), width: size, height: size }} title={info.name} aria-hidden />;
+  const style = { ['--pc' as string]: css(info.hex), ['--ink' as string]: inkOn(info.hex), width: size, height: size };
+  if (a?.kind === 'photo') {
+    return (
+      <span className="swatch photo" style={style} title={info.name} aria-hidden>
+        <img src={a.src} alt="" draggable={false} />
+      </span>
+    );
+  }
+  const art = a?.kind === 'icon' ? ICON_ART[a.icon as AvatarIcon] : undefined;
+  if (art) {
+    return (
+      <span className="swatch icon" style={style} title={info.name} aria-hidden>
+        <svg viewBox="0 0 24 24">{art}</svg>
+      </span>
+    );
+  }
+  return <span className={`swatch pat-${info.pattern}`} style={style} title={info.name} aria-hidden />;
 }
 
 const PIPS: Record<number, [number, number][]> = {

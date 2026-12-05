@@ -1,32 +1,33 @@
 import { useEffect, useMemo, useState } from 'react';
 import { BOT_LEVELS, type BotLevel } from '../ai';
-import type { Seat } from '../client';
+import { cleanSeat, type Seat } from '../client';
+import { BOT_NAMES, defaultSeats, loadSetup, SETUP_KEY } from './setup-seats';
 import { createGame } from '../engine';
 import { GameCanvas, QUALITIES, type Quality } from '../render';
+import { AvatarPicker } from './avatars';
 import { CameraButtons, useCameraView, usePanelInset } from './camera';
 import { Swatch } from './components';
 import { usePrefs } from './prefs';
 import { loadSave, useSession, type Layout } from './store';
 
-const BOT_NAMES = ['Marlo', 'Tansy', 'Rook', 'Wren'];
 const LEVEL_LABEL: Record<BotLevel, string> = { easy: 'Easy', medium: 'Medium', hard: 'Hard' };
 const QUALITY_LABEL: Record<Quality, string> = { low: 'Low', medium: 'Medium', high: 'High' };
-
-function defaultSeats(): Seat[] {
-  return [
-    { kind: 'human', name: 'You' },
-    { kind: 'bot', name: BOT_NAMES[1]!, level: 'medium' },
-    { kind: 'bot', name: BOT_NAMES[2]!, level: 'medium' },
-    { kind: 'bot', name: BOT_NAMES[3]!, level: 'medium' },
-  ];
-}
 
 /** Title screen: choose players and island, or continue a saved game. The island previews behind. */
 export function SetupScreen() {
   const { seed, layout, quality, hovered, uiHidden, setSeed, setLayout, setQuality, setHovered, newIsland, start, resume } = useSession();
   const board = useMemo(() => createGame({ seed, layout, playerCount: 4 }).board, [seed, layout]);
-  const [seats, setSeats] = useState<Seat[]>(defaultSeats);
-  const [count, setCount] = useState<3 | 4>(4);
+  const remembered = useMemo(loadSetup, []);
+  const [seats, setSeats] = useState<Seat[]>(() => remembered?.seats ?? defaultSeats());
+  const [count, setCount] = useState<3 | 4>(remembered?.count ?? 4);
+  const [picking, setPicking] = useState<number | null>(null);
+  useEffect(() => {
+    try {
+      localStorage.setItem(SETUP_KEY, JSON.stringify({ seats, count }));
+    } catch {
+      // Storage full or blocked (a big photo can do it): the table still works for this visit.
+    }
+  }, [seats, count]);
   const [draft, setDraft] = useState(seed);
   const saved = useMemo(loadSave, []);
   useEffect(() => setDraft(seed), [seed]);
@@ -68,7 +69,9 @@ export function SetupScreen() {
           <div className="seats">
             {used.map((s, i) => (
               <div key={i} className="seat">
-                <Swatch p={i} size={22} />
+                <button type="button" className="avatar-btn" aria-label={`Change picture for ${s.name || `player ${i + 1}`}`} title="Change picture" onClick={() => setPicking(i)}>
+                  <Swatch p={i} size={26} avatar={s.avatar ?? null} />
+                </button>
                 <input aria-label={`Player ${i + 1} name`} value={s.name} maxLength={14} onChange={(e) => setSeat(i, { name: e.target.value })} />
                 <div className="seg" role="radiogroup" aria-label={`Player ${i + 1} is`}>
                   {(['human', 'bot'] as const).map((k) => (
@@ -139,6 +142,15 @@ export function SetupScreen() {
           </button>
           {!valid && <p className="warn">Every player needs a different name.</p>}
         </div>
+      )}
+      {picking !== null && seats[picking] && (
+        <AvatarPicker
+          p={picking}
+          name={seats[picking]!.name}
+          value={seats[picking]!.avatar}
+          onChange={(avatar) => setSeats((all) => all.map((s, j) => (j === picking ? cleanSeat({ ...s, avatar }) : s)))}
+          onClose={() => setPicking(null)}
+        />
       )}
     </div>
   );

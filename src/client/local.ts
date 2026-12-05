@@ -13,6 +13,7 @@ import {
   type PlayerId,
   type Resource,
 } from '../engine';
+import { cleanSeat } from './avatar';
 import type { ClientSnapshot, DispatchResult, GameClient, LoggedEvent, Seat } from './types';
 
 export interface LocalGameOptions {
@@ -54,8 +55,10 @@ export class LocalClient implements GameClient {
 
   constructor(options: LocalGameOptions, saved?: Action[]) {
     if (options.seats.length !== 3 && options.seats.length !== 4) throw new Error('3 or 4 seats');
-    this.options = options;
-    this.seats = options.seats;
+    // Pictures come from storage (and later the network): only checked ones are kept.
+    const seats = options.seats.map(cleanSeat);
+    this.seats = seats;
+    this.options = { ...options, seats };
     this.seed = options.seed;
     this.state = createGame(LocalClient.createOptions(options));
     this.bots = options.seats.map((s, i) => (s.kind === 'bot' ? createBot(i, options.seed, s.level ?? 'medium') : null));

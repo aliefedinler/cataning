@@ -87,7 +87,7 @@ describe('client layer', () => {
   const importsOf = (file: string) => [...readFileSync(file, 'utf8').matchAll(/from ['"]([^'"]+)['"]/g)].map((m) => m[1]!);
 
   it.each(clientFiles.map((f) => [relative(root, f), f]))('%s only imports the engine and bots', (_name, file) => {
-    for (const i of importsOf(file)) expect(['../engine', '../ai', './types', './local', '../local', '../types']).toContain(i);
+    for (const i of importsOf(file)) expect(['../engine', '../ai', './types', './local', './avatar', '../local', '../types']).toContain(i);
   });
 
   it('render never imports the client', () => {

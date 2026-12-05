@@ -251,9 +251,14 @@ const gullWing = (() => {
   return g;
 })();
 const gullMat = new MeshStandardMaterial({ color: 0xf4f2ec, roughness: 0.8, side: DoubleSide, flatShading: true });
-const GULLS = 6;
+const GULLS = 12;
 
-/** Two small flocks of gulls wheeling over the sea by day. They roost at night and in heavy rain. */
+/**
+ * Gulls, each on its own: every bird circles a point of its own somewhere over
+ * the sea or the island, and that point slowly wanders round the tray, so the
+ * birds spread over the whole map instead of flying in a flock. They roost at
+ * night, in heavy rain and in snow.
+ */
 export function Gulls() {
   const body = useMemo(() => new InstancedMesh(gullBody, gullMat, GULLS), []);
   const left = useMemo(() => new InstancedMesh(gullWing, gullMat, GULLS), []);
@@ -264,10 +269,20 @@ export function Gulls() {
   }
   const birds = useMemo(() => {
     const r = rng(41);
-    return Array.from({ length: GULLS }, (_, i) => {
-      const flock = i < 3 ? 0 : 1;
-      return { flock, off: (i % 3) * 0.35 + r() * 0.1, r: OCEAN_RADIUS - 1.9 + r() * 0.8, y: 1.7 + r() * 0.5, flap: r() * 10, show: 1 };
-    });
+    return Array.from({ length: GULLS }, (_, i) => ({
+      // Where its circle sits: spread evenly round the tray, at mixed distances (some over the island).
+      home: (i / GULLS) * Math.PI * 2 + r() * 0.4,
+      dist: 1.2 + r() * (OCEAN_RADIUS - 2.6),
+      /** How fast the circle itself drifts round the tray (either way). */
+      wander: (r() < 0.5 ? -1 : 1) * (0.006 + r() * 0.012),
+      ring: 0.45 + r() * 1.1,
+      dir: r() < 0.5 ? -1 : 1,
+      speed: 0.35 + r() * 0.35,
+      phase: r() * Math.PI * 2,
+      y: 1.4 + r() * 0.9,
+      flap: r() * 10,
+      show: 1,
+    }));
   }, []);
   const wing = useMemo(() => new Matrix4(), []);
   const base = useMemo(() => new Matrix4(), []);
@@ -281,10 +296,13 @@ export function Gulls() {
         for (const m of [body, left, right]) m.setMatrixAt(i, HIDE);
         return;
       }
-      const dir = b.flock === 0 ? 1 : -1;
-      const a = (b.flock === 0 ? 0.4 : 3.3) + dir * t * 0.09 - dir * b.off;
-      const x = Math.cos(a) * b.r;
-      const z = Math.sin(a) * b.r;
+      const h = b.home + t * b.wander;
+      const cx = Math.cos(h) * b.dist;
+      const cz = Math.sin(h) * b.dist;
+      const dir = b.dir;
+      const a = b.phase + (dir * t * b.speed) / b.ring;
+      const x = cx + Math.cos(a) * b.ring;
+      const z = cz + Math.sin(a) * b.ring;
       const y = b.y + Math.sin(t * 0.7 + i) * 0.08;
       // Face along the circle, banked into the turn.
       _q.setFromEuler(_e.set(0, -a + (dir > 0 ? Math.PI : 0), dir * 0.35, 'YXZ'));

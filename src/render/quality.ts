@@ -7,7 +7,7 @@ export interface QualitySettings {
   dpr: [number, number];
   shadows: boolean;
   shadowMapSize: number;
-  /** none: straight render; basic: tone mapping + SMAA + vignette; full: adds tilt-shift and bloom with MSAA. */
+  /** none: straight render; basic: tone mapping + SMAA + vignette; full: adds bloom, with MSAA. */
   post: 'none' | 'basic' | 'full';
   /** Share of optional decoration kept (landmarks always stay). */
   propDensity: number;

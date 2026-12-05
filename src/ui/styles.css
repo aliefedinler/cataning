@@ -167,6 +167,56 @@ kbd {
   background-size: 8px 8px;
 }
 
+/* Player pictures: an icon on the player color, or a photo framed in it. */
+.swatch.icon,
+.swatch.photo {
+  display: inline-grid;
+  place-items: center;
+  overflow: hidden;
+}
+.swatch.icon svg {
+  width: 80%;
+  height: 80%;
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 2;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+.swatch.photo {
+  border-color: var(--pc);
+  box-shadow: 0 0 0 1px #231a13;
+}
+.swatch.photo img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  border-radius: 3px;
+}
+.avatar-btn {
+  padding: 2px;
+  border-radius: 8px;
+  line-height: 0;
+}
+.avatar-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(52px, 1fr));
+  gap: 6px;
+}
+.avatar-grid button {
+  padding: 4px;
+  line-height: 0;
+  border-radius: 10px;
+}
+.avatar-grid button.on {
+  box-shadow: 0 0 0 3px rgba(47, 107, 58, 0.55);
+}
+.avatar-photo {
+  margin-top: 10px;
+  align-items: center;
+}
+
 /* Panels */
 .setup,
 .topbar,

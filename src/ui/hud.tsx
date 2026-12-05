@@ -88,7 +88,7 @@ export function Players({ snap, viewer, name, isBot }: { snap: ClientSnapshot; v
             style={{ ['--pc' as string]: `#${playerColor(p.id).toString(16).padStart(6, '0')}` }}
           >
             <div className="ptop">
-              <Swatch p={p.id} />
+              <Swatch p={p.id} size={22} />
               <span className="pname">
                 {name(p.id)}
                 {isBot(p.id) && <small> bot</small>}
