@@ -35,8 +35,12 @@ export interface Weather {
   /** 0..1 each. */
   cloud: number;
   rain: number;
+  /** Falling snow. */
+  snow: number;
   wind: number;
   fog: number;
+  /** How cold it feels: villagers shiver and their breath shows. */
+  cold: number;
 }
 
 export interface WorldState {
@@ -156,10 +160,10 @@ export function skyAt(phase: number): Sky {
   };
 }
 
-/** Seconds per weather spell. Each spell is clear, breezy, misty or rainy. */
+/** Seconds per weather spell. Each spell is clear, breezy, misty, rainy or snowy. */
 export const SPELL_SECONDS = 150;
-/** Seconds to blend from one spell to the next. */
-const BLEND = 20;
+/** Seconds to blend from one spell to the next: weather drifts in, it never switches. */
+export const BLEND = 40;
 
 function hash(n: number): number {
   let x = Math.imul(n ^ 0x9e3779b9, 0x85ebca6b);
@@ -169,16 +173,25 @@ function hash(n: number): number {
   return (x >>> 0) / 4294967296;
 }
 
-const CLEAR: Weather = { cloud: 0, rain: 0, wind: 0.15, fog: 0 };
+export const CLEAR: Weather = { cloud: 0, rain: 0, snow: 0, wind: 0.15, fog: 0, cold: 0 };
+const KEYS_W = Object.keys(CLEAR) as (keyof Weather)[];
 
 /** The weather of one spell. The first spell of a visit is always clear. */
 export function spell(index: number, seed = 0): Weather {
   if (index <= 0) return CLEAR;
   const r = hash(index * 7919 + seed);
-  if (r < 0.55) return CLEAR;
-  if (r < 0.72) return { cloud: 0.4, rain: 0, wind: 0.7, fog: 0 }; // breezy
-  if (r < 0.82) return { cloud: 0.3, rain: 0, wind: 0.05, fog: 0.8 }; // mist
-  return { cloud: 0.9, rain: 0.6 + hash(index * 31 + seed + 1) * 0.4, wind: 0.55, fog: 0.25 }; // shower
+  const strength = hash(index * 31 + seed + 1);
+  if (r < 0.46) return CLEAR;
+  if (r < 0.6) return { ...CLEAR, cloud: 0.4, wind: 0.7, cold: 0.2 }; // breezy
+  if (r < 0.7) return { ...CLEAR, cloud: 0.3, wind: 0.05, fog: 0.8, cold: 0.3 }; // mist
+  if (r < 0.86) return { ...CLEAR, cloud: 0.9, rain: 0.6 + strength * 0.4, wind: 0.55, fog: 0.25, cold: 0.45 }; // shower
+  return { ...CLEAR, cloud: 0.8, snow: 0.6 + strength * 0.4, wind: 0.3, fog: 0.35, cold: 1 }; // snow
+}
+
+function lerpWeather(a: Weather, b: Weather, k: number): Weather {
+  const out = { ...a };
+  for (const key of KEYS_W) out[key] = a[key] + (b[key] - a[key]) * k;
+  return out;
 }
 
 /** Weather at `t` seconds into the visit: spells, blended at their edges. */
@@ -187,28 +200,22 @@ export function weatherAt(t: number, seed = 0): Weather {
   const into = t - i * SPELL_SECONDS;
   const now = spell(i, seed);
   if (into > BLEND) return now;
-  const before = spell(i - 1, seed);
-  const k = smooth(into / BLEND);
-  return {
-    cloud: before.cloud + (now.cloud - before.cloud) * k,
-    rain: before.rain + (now.rain - before.rain) * k,
-    wind: before.wind + (now.wind - before.wind) * k,
-    fog: before.fog + (now.fog - before.fog) * k,
-  };
+  return lerpWeather(spell(i - 1, seed), now, smooth(into / BLEND));
 }
 
-/** Rain and cloud mute the light and grey the colors. */
+/** Rain, snow and cloud mute the light and grey the colors; cold days turn the light blue-white. */
 function overcast(sky: Sky, w: Weather): Sky {
-  const g = w.cloud * 0.55 + w.rain * 0.25;
+  const g = w.cloud * 0.55 + w.rain * 0.25 + w.snow * 0.1;
   if (g <= 0) return sky;
   const grey = (c: RGB): RGB => {
     const l = c[0] * 0.3 + c[1] * 0.55 + c[2] * 0.15;
     return mix(c, [l, l, l * 1.04], g * 0.7);
   };
+  const chill = (c: RGB): RGB => mix(c, [c[0] * 0.92, c[1] * 0.97, Math.min(1, c[2] * 1.08)], w.cold);
   return {
     ...sky,
     lightIntensity: sky.lightIntensity * (1 - g * 0.6),
-    lightColor: grey(sky.lightColor),
+    lightColor: chill(grey(sky.lightColor)),
     hemiSky: grey(sky.hemiSky),
     hemiIntensity: sky.hemiIntensity * (1 + g * 0.15),
     backTop: mix(grey(sky.backTop), [0.62, 0.64, 0.68], g * 0.4),
@@ -222,6 +229,56 @@ export function worldAt(t: number, opts: WorldOptions = { cycle: true, weather: 
   const phase = opts.cycle ? START_PHASE + t / DAY_SECONDS : START_PHASE;
   const weather = opts.weather ? weatherAt(t, seed) : CLEAR;
   return { sky: overcast(skyAt(phase), weather), weather };
+}
+
+/** Blend two world states (`k` = 0 gives `a`). Used to ease the scene into a new state, so nothing ever jumps. */
+export function blendWorld(a: WorldState, b: WorldState, k: number): WorldState {
+  const s = a.sky;
+  const t = b.sky;
+  const n = (x: number, y: number) => x + (y - x) * k;
+  const d: [number, number, number] = [n(s.lightDir[0], t.lightDir[0]), n(s.lightDir[1], t.lightDir[1]), n(s.lightDir[2], t.lightDir[2])];
+  const len = Math.hypot(...d) || 1;
+  return {
+    sky: {
+      phase: t.phase,
+      night: n(s.night, t.night),
+      lightDir: [d[0] / len, d[1] / len, d[2] / len],
+      lightColor: mix(s.lightColor, t.lightColor, k),
+      lightIntensity: n(s.lightIntensity, t.lightIntensity),
+      hemiSky: mix(s.hemiSky, t.hemiSky, k),
+      hemiGround: mix(s.hemiGround, t.hemiGround, k),
+      hemiIntensity: n(s.hemiIntensity, t.hemiIntensity),
+      backTop: mix(s.backTop, t.backTop, k),
+      backBottom: mix(s.backBottom, t.backBottom, k),
+      water: mix(s.water, t.water, k),
+    },
+    weather: lerpWeather(a.weather, b.weather, k),
+  };
+}
+
+/**
+ * Move `current` toward `target` over time, taking about `rise` seconds to go up
+ * and `fall` seconds to come down. The ground gets wet quickly and dries slowly;
+ * snow settles over a minute and takes longer to melt.
+ */
+export function approach(current: number, target: number, dt: number, rise: number, fall: number): number {
+  const tau = target > current ? rise : fall;
+  return current + (target - current) * (1 - Math.exp(-dt / Math.max(1e-3, tau)));
+}
+
+/** What the weather has left on the ground: wetness from rain, settled snow. 0..1 each. */
+export interface Ground {
+  wet: number;
+  snow: number;
+}
+
+/** One step of the ground's memory of the weather. */
+export function groundStep(g: Ground, w: Weather, dt: number): Ground {
+  return {
+    wet: approach(g.wet, Math.min(1, w.rain * 1.3), dt, 12, 50),
+    // Rain washes snow away faster than sun alone.
+    snow: approach(g.snow, Math.min(1, w.snow * 1.25), dt, 30, 70 - w.rain * 45),
+  };
 }
 
 /**

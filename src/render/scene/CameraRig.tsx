@@ -43,6 +43,9 @@ export type CameraView = 'table' | 'top';
 export interface ViewInsets {
   top: number;
   bottom: number;
+  /** A side panel (the setup screen's), if any. */
+  left?: number;
+  right?: number;
 }
 
 /** A request to move to a preset view; bump `n` to ask again for the same view. */
@@ -75,6 +78,8 @@ export function CameraRig({ fitRadius, view, insets }: { fitRadius: number; view
 
   const insetTop = insets?.top ?? 0;
   const insetBottom = insets?.bottom ?? 0;
+  const insetLeft = insets?.left ?? 0;
+  const insetRight = insets?.right ?? 0;
   const fits = useMemo(() => {
     if (!(camera instanceof PerspectiveCamera)) {
       const none = (t: Vector3) => ({ distance: MAX_DISTANCE, target: t.clone() });
@@ -83,11 +88,12 @@ export function CameraRig({ fitRadius, view, insets }: { fitRadius: number; view
     const aspect = size.width / size.height;
     // The part of the screen the interface leaves free, in normalized device coordinates.
     const free: [number, number] = [-1 + (2 * insetBottom) / size.height, 1 - (2 * insetTop) / size.height];
+    const freeX: [number, number] = [-1 + (2 * insetLeft) / size.width, 1 - (2 * insetRight) / size.width];
     return {
-      table: frame(camera, aspect, fitRadius, TARGET, VIEW_DIR, free),
-      top: frame(camera, aspect, fitRadius, TOP_TARGET, TOP_DIR, free),
+      table: frame(camera, aspect, fitRadius, TARGET, VIEW_DIR, free, freeX),
+      top: frame(camera, aspect, fitRadius, TOP_TARGET, TOP_DIR, free, freeX),
     };
-  }, [camera, size.width, size.height, fitRadius, insetTop, insetBottom]);
+  }, [camera, size.width, size.height, fitRadius, insetTop, insetBottom, insetLeft, insetRight]);
 
   useEffect(() => {
     if (touched.current || !(camera instanceof PerspectiveCamera)) return;

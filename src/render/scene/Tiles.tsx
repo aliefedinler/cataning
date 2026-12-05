@@ -1,10 +1,11 @@
 import type { ThreeEvent } from '@react-three/fiber';
 import { useEffect, useMemo } from 'react';
-import { MeshStandardMaterial } from 'three';
+import { BufferAttribute, MeshStandardMaterial } from 'three';
 import type { HexId, HexTile } from '../../engine';
 import { tileSeed } from '../decor';
 import { buildTileGeometry } from '../geometry/tile';
 import type { HexLayout } from '../layout';
+import { SNOWY, weatherMaterial } from './weather-surface';
 
 interface TilesProps {
   hexes: HexLayout[];
@@ -16,9 +17,15 @@ interface TilesProps {
 
 /** The 19 land tiles. Each is its own mesh so pointer events know which hex they hit. */
 export function Tiles({ hexes, tiles, subdivisions, shadows, onHover }: TilesProps) {
-  const material = useMemo(() => new MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.92 }), []);
+  const material = useMemo(() => weatherMaterial(new MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.92 }), 'attribute', 'tile'), []);
   const geometries = useMemo(
-    () => hexes.map((h) => buildTileGeometry(h.terrain, tileSeed(tiles[h.id]!, h.id), subdivisions)),
+    () =>
+      hexes.map((h) => {
+        const g = buildTileGeometry(h.terrain, tileSeed(tiles[h.id]!, h.id), subdivisions);
+        // How readily this tile takes snow, read by the weather shader.
+        g.setAttribute('aSnowy', new BufferAttribute(new Float32Array(g.attributes.position!.count).fill(SNOWY[h.terrain]), 1));
+        return g;
+      }),
     [hexes, tiles, subdivisions],
   );
   useEffect(() => () => geometries.forEach((g) => g.dispose()), [geometries]);

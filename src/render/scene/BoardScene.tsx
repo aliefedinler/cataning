@@ -7,7 +7,7 @@ import { placeProps } from '../props';
 import type { Point3 } from '../actors';
 import type { Stocks } from '../stock';
 import { QUALITY, type Quality } from '../quality';
-import { Boats, Clouds, glowMaterial, Gulls, NightLights, Rain, WINDOW_Y, type Lamp } from './Ambient';
+import { Boats, Clouds, glowMaterial, Gulls, NightLights, Rain, Snow, WINDOW_Y, type Lamp } from './Ambient';
 import { HexHighlight } from './HexHighlight';
 import { Island } from './Island';
 import { Ocean } from './Ocean';
@@ -43,6 +43,8 @@ export interface BoardSceneProps {
 const WORLD_DEFAULT: WorldOptions = { cycle: true, weather: true };
 /** Rain streaks per quality level. */
 const RAIN = { low: 120, medium: 320, high: 600 } as const;
+/** Snowflakes per quality level. */
+const SNOWFLAKES = { low: 150, medium: 400, high: 800 } as const;
 
 /**
  * Everything inside the canvas. Reads the board and pieces it is given and
@@ -108,7 +110,9 @@ export function BoardScene({ board, quality, hoveredHex = null, onHoverHex, piec
       <Clouds />
       <Gulls />
       <Boats glow={glow} />
-      {world.weather && <Rain count={RAIN[quality]} />}
+      {/* Always mounted: they fade out with the weather (and hide themselves when it is dry). */}
+      <Rain count={RAIN[quality]} />
+      <Snow count={SNOWFLAKES[quality]} />
     </>
   );
 }

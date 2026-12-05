@@ -23,7 +23,7 @@ export class Synth {
   private birdTimer: ReturnType<typeof setTimeout> | null = null;
   private ambienceOn = false;
   /** What the world is doing (from src/world), which shapes the ambience. */
-  private world = { rain: 0, night: 0, wind: 0.15 };
+  private world = { rain: 0, night: 0, wind: 0.15, snow: 0 };
   private rainGain: GainNode | null = null;
   private surfFilter: BiquadFilterNode | null = null;
   private cricketTimer: ReturnType<typeof setTimeout> | null = null;
@@ -79,13 +79,17 @@ export class Synth {
     this.amb.gain.setTargetAtTime(on ? 0.55 : 0, this.ctx.currentTime, 0.6);
   }
 
-  /** Rain hisses, the surf rises with the wind, crickets sing at night and birds only by day. */
-  setWorld(rain: number, night: number, wind: number): void {
-    this.world = { rain, night, wind };
+  /**
+   * Rain hisses, the surf rises with the wind, crickets sing at night and birds
+   * only by day. Snow hushes everything: the surf goes duller and the birds and
+   * crickets fall quiet.
+   */
+  setWorld(rain: number, night: number, wind: number, snow = 0): void {
+    this.world = { rain, night, wind, snow };
     if (!this.ctx) return;
     const t = this.ctx.currentTime;
     this.rainGain?.gain.setTargetAtTime(rain * 0.22, t, 1.5);
-    this.surfFilter?.frequency.setTargetAtTime(480 + wind * 500, t, 2);
+    this.surfFilter?.frequency.setTargetAtTime((480 + wind * 500) * (1 - snow * 0.35), t, 2);
   }
 
   private applyLevel(): void {
@@ -322,7 +326,7 @@ export class Synth {
     this.rainGain.gain.value = 0;
     surf.connect(rainHp).connect(rainLp).connect(this.rainGain).connect(this.amb!);
     this.setAmbience(this.ambienceOn);
-    this.setWorld(this.world.rain, this.world.night, this.world.wind);
+    this.setWorld(this.world.rain, this.world.night, this.world.wind, this.world.snow);
     this.scheduleBird();
     this.scheduleCricket();
   }
@@ -331,7 +335,7 @@ export class Synth {
     this.cricketTimer = setTimeout(
       () => {
         const w = this.world;
-        if (this.ctx && this.ctx.state === 'running' && this.ambienceOn && w.night > 0.5 && w.rain < 0.3) this.cricket(this.ctx.currentTime + 0.05);
+        if (this.ctx && this.ctx.state === 'running' && this.ambienceOn && w.night > 0.5 && w.rain < 0.3 && w.snow < 0.3) this.cricket(this.ctx.currentTime + 0.05);
         this.scheduleCricket();
       },
       700 + Math.random() * 900,
@@ -363,7 +367,7 @@ export class Synth {
     this.birdTimer = setTimeout(
       () => {
         const w = this.world;
-        if (this.ctx && this.ctx.state === 'running' && this.ambienceOn && w.night < 0.5 && w.rain < 0.3) this.bird(this.ctx.currentTime + 0.05);
+        if (this.ctx && this.ctx.state === 'running' && this.ambienceOn && w.night < 0.5 && w.rain < 0.3 && w.snow < 0.3) this.bird(this.ctx.currentTime + 0.05);
         this.scheduleBird();
       },
       6000 + Math.random() * 12000,

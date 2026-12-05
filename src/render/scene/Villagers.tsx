@@ -2,6 +2,7 @@ import { useFrame } from '@react-three/fiber';
 import { useEffect, useMemo } from 'react';
 import {
   BoxGeometry,
+  CanvasTexture,
   Color,
   ConeGeometry,
   CylinderGeometry,
@@ -12,6 +13,7 @@ import {
   MeshBasicMaterial,
   MeshStandardMaterial,
   Object3D,
+  PlaneGeometry,
   Quaternion,
   Vector3,
   type BufferGeometry,
@@ -19,6 +21,7 @@ import {
 import { groundY, PERSON_HEIGHT, yawToward, type Actor, type Effect } from '../actors';
 import { hash2 } from '../noise';
 import { addStock, crossed, STOCK_MAX, stockFor, type Stocks, type TileStock } from '../stock';
+import { live } from './live';
 
 /**
  * Animated inhabitants. Every figure is a small hierarchy of joints (Object3D)
@@ -216,6 +219,7 @@ function person(rig: Rig, stance: Object3D, look: Look): Body {
   }
 
   const neck = rig.joint(waist, [0, NECK_Y, 0]);
+  neck.userData.person = true; // found again for the breath that shows in the cold
   rig.part(neck, 'ball', look.skin, [0, HEAD_Y, 0], [0.2, 0.22, 0.2]);
   rig.part(neck, 'ball', look.skin, [0, 0.095, 0.1], [0.04, 0.05, 0.045]); // nose
   rig.part(neck, 'box', MOUTH, [0, 0.055, 0.09], [0.045, 0.01, 0.012]);
@@ -466,6 +470,8 @@ interface Puppet {
   pose(t: number, k: number, cam: Vector3, wt: number): void;
   /** Extra world-space parts posed by hand (rope). */
   rope?: { obj: Object3D; from: Vector3; to: () => Vector3 };
+  /** The scaled body under the root: tilted a little when the figure hunches and shivers in the cold. */
+  body: Object3D;
 }
 
 function buildPuppet(a: Actor, i: number, stocks: Stocks): Puppet {
@@ -496,6 +502,7 @@ function buildPuppet(a: Actor, i: number, stocks: Stocks): Puppet {
     attn: 0,
     waveT: 0,
     pose,
+    body,
     ...extra,
   });
 
@@ -1107,6 +1114,42 @@ const smokeMaterial = new MeshStandardMaterial({ color: 0xd8d2c8, transparent: t
 const fireGeo = new BoxGeometry(0.034, 0.032, 0.006);
 const smokeGeo = new IcosahedronGeometry(0.02, 0);
 const PUFFS = 5;
+/** Breath that shows in the cold: a soft white puff from each villager's mouth. */
+const breathMaterial = new MeshBasicMaterial({ color: 0xf4f7fb, map: vapourTexture(), transparent: true, opacity: 0, depthWrite: false });
+const breathGeo = new PlaneGeometry(1, 1);
+
+/** A soft round wisp, densest in the middle, for breath in the cold. */
+function vapourTexture(): CanvasTexture | null {
+  if (typeof document === 'undefined') return null;
+  const c = document.createElement('canvas');
+  c.width = c.height = 64;
+  const ctx = c.getContext('2d')!;
+  const g = ctx.createRadialGradient(32, 32, 0, 32, 32, 32);
+  g.addColorStop(0, 'rgba(255, 255, 255, 0.9)');
+  g.addColorStop(0.45, 'rgba(255, 255, 255, 0.35)');
+  g.addColorStop(1, 'rgba(255, 255, 255, 0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 64, 64);
+  return new CanvasTexture(c);
+}
+const _wind = new Vector3();
+/** Seconds per breath, and the part of it a puff lasts. */
+const BREATH_PERIOD = 3.2;
+const BREATH_LIFE = 0.5;
+/** Animals and the brick stack don't shiver. */
+const NOT_PEOPLE = new Set<Actor['kind']>(['camel', 'sheep', 'brickStack']);
+
+/**
+ * How a person reacts to the cold: a hunch that deepens with it, a shiver that
+ * comes in fits once it is properly cold, and visible breath. Applied on top of
+ * the work pose each frame; `base` is the body's own tilt (the rope miner leans back).
+ */
+interface Chill {
+  base: { x: number; z: number };
+  neck: Object3D | null;
+  /** The current puff: where it left the mouth, which way it drifts, and when. */
+  puff: { at: Vector3; dir: Vector3; cycle: number };
+}
 
 /** Within this camera distance (world units) a figure stops to greet; past ATTN_FAR it works on. */
 const ATTN_NEAR = 1.15;
@@ -1139,7 +1182,19 @@ export function Villagers({ actors, effects, shadows, stocks }: { actors: Actor[
     smoke.raycast = () => {};
     fire.frustumCulled = false;
     smoke.frustumCulled = false;
-    return { puppets, meshes, fire, smoke };
+    const chills: (Chill | null)[] = puppets.map((p, i) => {
+      if (NOT_PEOPLE.has(actors[i]!.kind)) return null;
+      let neck: Object3D | null = null;
+      p.body.traverse((o) => {
+        if (!neck && o.userData.person) neck = o;
+      });
+      return { base: { x: p.body.rotation.x, z: p.body.rotation.z }, neck, puff: { at: new Vector3(), dir: new Vector3(), cycle: -1 } };
+    });
+    const breath = new InstancedMesh(breathGeo, breathMaterial, Math.max(1, chills.length));
+    breath.frustumCulled = false;
+    breath.raycast = () => {};
+    breath.renderOrder = 15;
+    return { puppets, meshes, fire, smoke, chills, breath };
   }, [actors, effects, stocks]);
 
   useEffect(() => {
@@ -1151,6 +1206,7 @@ export function Villagers({ actors, effects, shadows, stocks }: { actors: Actor[
       built.meshes.forEach((m) => m.mesh.dispose());
       built.fire.dispose();
       built.smoke.dispose();
+      built.breath.dispose();
     },
     [built],
   );
@@ -1170,7 +1226,9 @@ export function Villagers({ actors, effects, shadows, stocks }: { actors: Actor[
     camera.getWorldDirection(view);
     // Dev-only switch to watch the work up close without the greeting.
     const greetOff = import.meta.env.DEV && (window as unknown as { __noGreet?: boolean }).__noGreet === true;
-    for (const p of built.puppets) {
+    const cold = live.cold;
+    for (let pi = 0; pi < built.puppets.length; pi++) {
+      const p = built.puppets[pi]!;
       // Close and near the middle of the view: stop work and greet the camera.
       eye.set(p.root.position.x, p.root.position.y + p.eyeY, p.root.position.z).sub(cam);
       const dist = eye.length() || 1;
@@ -1180,6 +1238,15 @@ export function Villagers({ actors, effects, shadows, stocks }: { actors: Actor[
       p.clock += dt * (1 - k);
       p.waveT = k > 0.4 ? p.waveT + dt : 0;
       p.pose(p.clock, k < 0.002 ? 0 : k, cam, p.waveT);
+      const chill = built.chills[pi];
+      if (chill) {
+        // Hunched against the cold, and shivering in fits once it is really cold.
+        const shiver = smooth(0.45, 0.95, cold);
+        const fit = Math.pow(Math.max(0, Math.sin(t * 0.8 + pi * 2.3)), 2);
+        const tremble = (Math.sin(t * 80 + pi * 3.1) * 0.7 + Math.sin(t * 53 + pi) * 0.3) * 0.03 * shiver * (0.25 + 0.75 * fit);
+        p.body.rotation.x = chill.base.x + 0.09 * smooth(0.3, 1, cold);
+        p.body.rotation.z = chill.base.z + tremble;
+      }
       p.root.updateMatrixWorld(true);
       if (p.rope) {
         const to = p.rope.to();
@@ -1195,6 +1262,42 @@ export function Villagers({ actors, effects, shadows, stocks }: { actors: Actor[
     for (const { mesh, list } of built.meshes) {
       list.forEach((part, i) => mesh.setMatrixAt(i, part.obj.visible ? part.obj.matrixWorld : HIDDEN));
       mesh.instanceMatrix.needsUpdate = true;
+    }
+    // Breath: from about 0.25 cold (a chilly night) it starts to show.
+    const show = smooth(0.25, 0.7, cold);
+    breathMaterial.opacity = 0.55 * show;
+    built.breath.visible = show > 0.01;
+    if (built.breath.visible) {
+      const wind = live.world.weather.wind;
+      built.chills.forEach((c, i) => {
+        if (!c || !c.neck) {
+          built.breath.setMatrixAt(i, HIDDEN);
+          return;
+        }
+        const p = built.puppets[i]!;
+        const S = p.eyeY / 0.85;
+        const b = (t + i * 0.73) / BREATH_PERIOD;
+        const cycle = Math.floor(b);
+        const life = (b - cycle) / BREATH_LIFE;
+        if (cycle !== c.puff.cycle) {
+          // A new breath: leaves the mouth now, drifting the way the face points.
+          c.puff.cycle = cycle;
+          c.neck.localToWorld(c.puff.at.set(0, 0.05, 0.13));
+          c.neck.localToWorld(c.puff.dir.set(0, 0.05, 1)).sub(c.puff.at).setY(0).normalize();
+        }
+        if (life >= 1) {
+          built.breath.setMatrixAt(i, HIDDEN);
+          return;
+        }
+        const e = 1 - (1 - life) * (1 - life);
+        holder.position.copy(c.puff.at).addScaledVector(c.puff.dir, e * 0.7 * S).add(_wind.set(wind * e * 0.4 * S, e * 0.35 * S, 0));
+        holder.quaternion.copy(camera.quaternion); // a wisp always faces the viewer
+        // Swells as it leaves the mouth, then thins away.
+        holder.scale.setScalar(S * 0.16 * (0.3 + e * 1.2) * (life > 0.55 ? (1 - life) / 0.45 : 1));
+        holder.updateMatrix();
+        built.breath.setMatrixAt(i, holder.matrix);
+      });
+      built.breath.instanceMatrix.needsUpdate = true;
     }
     let f = 0;
     let s = 0;
@@ -1230,6 +1333,7 @@ export function Villagers({ actors, effects, shadows, stocks }: { actors: Actor[
       ))}
       <primitive object={built.fire} />
       <primitive object={built.smoke} />
+      <primitive object={built.breath} />
     </group>
   );
 }

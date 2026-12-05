@@ -899,6 +899,12 @@ kbd {
   flex-direction: column;
   gap: 6px;
 }
+/* On the title screen the setup panel takes the left side: the camera buttons go top right. */
+.view-btns.corner {
+  top: max(16px, env(safe-area-inset-top));
+  left: auto;
+  right: max(16px, env(safe-area-inset-right));
+}
 
 .view-btns button {
   width: 42px;

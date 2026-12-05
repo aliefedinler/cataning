@@ -124,3 +124,13 @@ Where the prompt and the official base rules differ or are silent, the official 
 - **Accessibility.** Dialogs are labelled by their heading, take focus when they open, keep Tab inside, and give focus back when they close. The game log is a polite live region, so screen readers hear each move. Overlays already respect `prefers-reduced-motion`.
 - **Left for later:** splitting the setup screen from the game screen gains little now that the libraries are cached separately. A real-device pass on a low-end Android phone would still be worth doing before release.
 
+## Weather details (after Milestone 8)
+
+- **Snow is a fifth kind of spell** (about one in seven). Weather gained `snow` and `cold`. Spells now blend over 40 seconds instead of 20.
+- **The ground remembers the weather** (`groundStep` in `src/world`): wetness rises in about 12 s of rain and dries over about 50 s; snow settles over about 30 s and melts over about 70 s (faster in rain). This memory lives in the scene, not in the pure clock function, because it depends on what came before; it is display only.
+- **One shader chunk for snow and wet** (`src/render/scene/weather-surface.ts`), added to the tiles, the decorations and the beach. Snow whitens up-facing surfaces from a snow line that comes down from the peaks as it deepens, plus soft-edged noise patches that spread. Each terrain has a snowiness (mountains 1, desert 0.1), stored per tile vertex, so mountains go white first even though hills are about as tall. Wet surfaces get darker and glossier. Player pieces are left alone so their colors stay readable.
+- **Nothing jumps.** The Sky eases the whole world state toward its target (2.5 s), so turning day/night or weather off fades, and the sun-to-moon handover swings instead of snapping. Rain and snow are always mounted and fade with the weather.
+- **Wind has gusts**: a slow wave travels across the island so neighbouring trees lean together, with a small fast leaf flutter on top, all in the vertex shader.
+- **Cold villagers** hunch (up to 0.09 rad), shiver in fits (a fast, small tremor, only when properly cold), and breathe out soft wisps (camera-facing sprites from the mouth). The breath shows from a chilly night onward. Animals don't shiver.
+- **The title screen has the camera buttons too** (top right, `T` / `V` work), and framing now handles side panels: the island sits in the space right of the setup panel. On a phone the panel covers the screen, so no side inset is used there.
+

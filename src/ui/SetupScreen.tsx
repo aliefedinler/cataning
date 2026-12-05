@@ -3,7 +3,9 @@ import { BOT_LEVELS, type BotLevel } from '../ai';
 import type { Seat } from '../client';
 import { createGame } from '../engine';
 import { GameCanvas, QUALITIES, type Quality } from '../render';
+import { CameraButtons, useCameraView, usePanelInset } from './camera';
 import { Swatch } from './components';
+import { usePrefs } from './prefs';
 import { loadSave, useSession, type Layout } from './store';
 
 const BOT_NAMES = ['Marlo', 'Tansy', 'Rook', 'Wren'];
@@ -28,6 +30,12 @@ export function SetupScreen() {
   const [draft, setDraft] = useState(seed);
   const saved = useMemo(loadSave, []);
   useEffect(() => setDraft(seed), [seed]);
+  const { view, look } = useCameraView();
+  const left = usePanelInset('.setup', uiHidden);
+  const insets = useMemo(() => ({ top: 0, bottom: 0, left }), [left]);
+  const dayNight = usePrefs((p) => p.dayNight);
+  const weather = usePrefs((p) => p.weather);
+  const world = useMemo(() => ({ cycle: dayNight, weather }), [dayNight, weather]);
 
   const used = seats.slice(0, count);
   const setSeat = (i: number, patch: Partial<Seat>) => setSeats(seats.map((s, j) => (j === i ? { ...s, ...patch } : s)));
@@ -36,7 +44,8 @@ export function SetupScreen() {
 
   return (
     <div className="app">
-      <GameCanvas board={board} quality={quality} hoveredHex={hovered} onHoverHex={setHovered} />
+      <GameCanvas board={board} quality={quality} hoveredHex={hovered} onHoverHex={setHovered} view={view} insets={insets} world={world} />
+      {!uiHidden && <CameraButtons look={look} className="corner" />}
       {!uiHidden && (
         <div className="setup">
           <h1>HEX_GAME</h1>

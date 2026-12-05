@@ -37,7 +37,7 @@ The game saves after every move. Reloading offers **Continue saved game**.
 | Drag (one finger on touch) | Orbit. Zoomed out you can tilt all the way to straight down; zoomed in the camera eases toward eye level |
 | Right-drag (two fingers on touch) | Pan, kept near the island |
 | Scroll / pinch | Zoom, toward the pointer. Zoom all the way in to watch the villagers; the ones in the middle of the view stop and wave |
-| `T` / `V`, or the hexagon / tilted-board buttons under ☰ | Glide to the top-down view / back to the 3/4 table view. Both reset the camera: they frame the whole island in the space between the top bar and your hand, from any angle, zoom or pan. Dragging during the glide takes over |
+| `T` / `V`, or the hexagon / tilted-board buttons (under ☰ in a game, top right on the title screen) | Glide to the top-down view / back to the 3/4 table view. Both reset the camera: they frame the whole island in the space the interface leaves free (between the top bar and your hand, or beside the setup panel), from any angle, zoom or pan. Dragging during the glide takes over |
 | `R` / `E` | Roll / end turn |
 | `Esc` | Leave build mode or close a dialog |
 | `H` | Hide or show the whole interface (for screenshots) |
@@ -52,7 +52,7 @@ The game saves after every move. Reloading offers **Continue saved game**.
 
 **Settings** (☰ → Settings) holds picture quality (Low, Medium, High) and *Lower quality by itself if the game runs slowly*, sound volume and the waves-and-birds ambience, and the living world: *Day and night* and *Weather*. Everything is remembered on this device. If the frame rate stays under 30 for a few seconds, the game steps quality down one level and says so in a small notice.
 
-**The living world.** A day lasts 8 minutes: morning, a golden evening, a short moonlit night with lights in windows, at the docks and on the boats, then dawn. Every couple of minutes the weather may turn: a breeze (the sea gets choppier, trees and wheat sway harder), mist rolling in from the far side, or a shower with grey clouds and rain. Gulls circle and two sailboats tack around the island; the gulls go to roost at night and in heavy rain. Sound follows along: rain hiss, crickets at night, birdsong by day. Turn either off in Settings for steady morning light.
+**The living world.** A day lasts 8 minutes: morning, a golden evening, a short moonlit night with lights in windows, at the docks and on the boats, then dawn. Every couple of minutes the weather may drift into something else: a breeze (gusts roll across the island, trees and wheat lean together, the sea gets choppier), mist rolling in from the far side, a shower (grey clouds, rain, the ground turns dark and glossy and dries slowly afterwards), or snow (flakes drift down, the mountains turn white from the peaks down, the rest of the island gets a patchy dusting that melts away afterwards, faster in rain). In the cold the villagers hunch, shiver in fits, and their breath shows; on a chilly night you see their breath too. Gulls circle and two sailboats tack around the island; the gulls go to roost at night, in heavy rain and in snow. Sound follows along: rain hiss, crickets at night, birdsong by day, and snow hushes it all. Changes always fade in: weather blends over 40 seconds, and switching day/night or weather off in Settings eases the scene over a couple of seconds. Turn either off in Settings for steady morning light.
 
 The address bar keeps the island, so a link reopens the same board: `?seed=demo&layout=random&quality=high`.
 

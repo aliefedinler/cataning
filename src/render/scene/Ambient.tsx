@@ -100,6 +100,72 @@ export function Rain({ count }: { count: number }) {
 }
 
 // ---------------------------------------------------------------------------
+// Snow
+// ---------------------------------------------------------------------------
+
+const SNOW_TOP = 4.5;
+const flakeGeo = new IcosahedronGeometry(0.013, 0);
+const flakeMat = new MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0, depthWrite: false });
+
+/**
+ * Snowflakes drifting down: slow, each swaying on its own, carried sideways by
+ * the wind. Hidden when it isn't snowing.
+ */
+export function Snow({ count }: { count: number }) {
+  const mesh = useMemo(() => {
+    const m = new InstancedMesh(flakeGeo, flakeMat, Math.max(1, count));
+    m.frustumCulled = false;
+    m.raycast = () => {};
+    m.renderOrder = 20;
+    return m;
+  }, [count]);
+  const flakes = useMemo(() => {
+    const r = rng(91);
+    return Array.from({ length: count }, () => {
+      const a = r() * Math.PI * 2;
+      const d = Math.sqrt(r()) * (OCEAN_RADIUS - 0.3);
+      return { x: Math.cos(a) * d, z: Math.sin(a) * d, y: r() * SNOW_TOP, v: 0.35 + r() * 0.3, ph: r() * 10, s: 0.6 + r() * 0.8 };
+    });
+  }, [count]);
+
+  useFrame((_, dt) => {
+    const { snow, wind } = live.world.weather;
+    flakeMat.opacity = Math.min(0.95, snow * 1.4);
+    mesh.visible = snow > 0.02;
+    if (!mesh.visible) return;
+    const step = Math.min(dt, 0.1);
+    const t = live.time;
+    // Flakes thin out from the edges as the snow eases, rather than popping.
+    const shown = Math.round(count * Math.min(1, snow * 1.2));
+    const drift = wind * 0.5;
+    for (let i = 0; i < count; i++) {
+      const f = flakes[i]!;
+      f.y -= f.v * step;
+      f.x += (drift + Math.sin(t * 0.9 + f.ph) * 0.12) * step;
+      f.z += Math.cos(t * 0.7 + f.ph * 1.3) * 0.1 * step;
+      if (f.y < 0) {
+        f.y += SNOW_TOP;
+        f.x -= drift * (SNOW_TOP / f.v);
+      }
+      if (Math.hypot(f.x, f.z) > OCEAN_RADIUS) {
+        // Blown off the tray: start again high up on the windward side.
+        f.x = -f.x * 0.9;
+        f.y = SNOW_TOP;
+      }
+      if (i >= shown) {
+        mesh.setMatrixAt(i, HIDE);
+        continue;
+      }
+      _q.setFromEuler(_e.set(t * f.ph * 0.2, t * 0.5 + f.ph, 0));
+      _m.compose(_p.set(f.x, f.y, f.z), _q, _s.setScalar(f.s));
+      mesh.setMatrixAt(i, _m);
+    }
+    mesh.instanceMatrix.needsUpdate = true;
+  });
+  return <primitive object={mesh} />;
+}
+
+// ---------------------------------------------------------------------------
 // Clouds
 // ---------------------------------------------------------------------------
 
@@ -145,6 +211,8 @@ export function Clouds() {
     }));
   }, []);
   const grey = useMemo(() => new Color(), []);
+  const slate = useMemo(() => new Color(0.6, 0.63, 0.68), []);
+  const pale = useMemo(() => new Color(0.82, 0.85, 0.9), []);
   useFrame((_, dt) => {
     const { cloud, rain, wind } = live.world.weather;
     const want = 2 + Math.round(cloud * (CLOUDS - 2));
@@ -163,7 +231,9 @@ export function Clouds() {
       mesh.setMatrixAt(i, _m);
     });
     mesh.instanceMatrix.needsUpdate = true;
-    cloudMat.color.copy(grey.setRGB(1, 1, 1).lerp(grey.clone().setRGB(0.6, 0.63, 0.68), rain * 0.9 + cloud * 0.15));
+    // Rain clouds go slate grey; snow clouds a paler, colder grey.
+    const snow = live.world.weather.snow;
+    cloudMat.color.copy(grey.setRGB(1, 1, 1).lerp(slate, Math.min(1, rain * 0.9 + cloud * 0.15)).lerp(pale, snow * 0.6));
   });
   return <primitive object={mesh} />;
 }
@@ -203,7 +273,7 @@ export function Gulls() {
   const base = useMemo(() => new Matrix4(), []);
   useFrame((_, dt) => {
     const { sky, weather } = live.world;
-    const out = sky.night < 0.5 && weather.rain < 0.6 ? 1 : 0;
+    const out = sky.night < 0.5 && weather.rain < 0.6 && weather.snow < 0.5 ? 1 : 0;
     const t = live.time;
     birds.forEach((b, i) => {
       b.show += (out - b.show) * Math.min(1, dt * 0.5);

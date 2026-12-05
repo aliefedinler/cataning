@@ -44,7 +44,7 @@ export function useWorldSound(options: WorldOptions): void {
   useEffect(() => {
     const tick = () => {
       const w = worldAt(worldTime(), { cycle, weather });
-      sound.setWorld(w.weather.rain, w.sky.night, w.weather.wind);
+      sound.setWorld(w.weather.rain, w.sky.night, w.weather.wind, w.weather.snow);
     };
     tick();
     const id = setInterval(tick, 1000);

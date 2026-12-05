@@ -1,8 +1,11 @@
 import { useFrame, useThree } from '@react-three/fiber';
 import { useEffect, useMemo, useRef } from 'react';
 import { CanvasTexture, Color, DirectionalLight, Fog, HemisphereLight, SRGBColorSpace } from 'three';
-import { skipWorldTime, worldAt, worldTime, type RGB, type WorldOptions } from '../../world';
-import { live, windUniforms } from './live';
+import { blendWorld, groundStep, skipWorldTime, worldAt, worldTime, type RGB, type WorldOptions, type WorldState } from '../../world';
+import { groundUniforms, live, windUniforms } from './live';
+
+/** Seconds for the scene to ease into a new state (a settings change, the sun handing over to the moon). */
+const EASE = 2.5;
 
 const css = (c: RGB) => `rgb(${Math.round(c[0] * 255)}, ${Math.round(c[1] * 255)}, ${Math.round(c[2] * 255)})`;
 
@@ -29,10 +32,19 @@ export function Sky({ shadows, shadowMapSize, options }: { shadows: boolean; sha
   const drawn = useRef<string>('');
   const opts = useRef(options);
   opts.current = options;
+  const eased = useRef<WorldState | null>(null);
 
   useEffect(() => {
     // Dev-only: jump the clock from the console to see night or rain. Stripped from production builds.
-    if (import.meta.env.DEV) (window as unknown as { __world?: unknown }).__world = { skip: skipWorldTime, live };
+    // `settle()` skips the easing and lets the ground catch up at once (wet, snowed on).
+    if (import.meta.env.DEV) {
+      const settle = () => {
+        eased.current = null;
+        const w = worldAt(worldTime(), opts.current).weather;
+        live.ground = { wet: Math.min(1, w.rain * 1.3), snow: Math.min(1, w.snow * 1.25) };
+      };
+      (window as unknown as { __world?: unknown }).__world = { skip: skipWorldTime, settle, live };
+    }
     scene.background = texture;
     scene.fog = fog;
     return () => {
@@ -44,11 +56,19 @@ export function Sky({ shadows, shadowMapSize, options }: { shadows: boolean; sha
 
   const tmp = useMemo(() => new Color(), []);
 
-  useFrame(() => {
+  useFrame((_, delta) => {
     const t = worldTime();
-    const w = worldAt(t, opts.current);
+    const dt = Math.min(delta, 0.25);
+    const target = worldAt(t, opts.current);
+    // Ease toward the target instead of jumping, so toggling day/night or weather
+    // in the settings fades, and the light swings rather than snaps at dusk.
+    const w = (eased.current = eased.current ? blendWorld(eased.current, target, 1 - Math.exp(-dt / EASE)) : target);
     live.world = w;
     live.time = t;
+    live.ground = groundStep(live.ground, w.weather, dt);
+    live.cold = Math.max(w.weather.cold, w.sky.night * 0.35);
+    groundUniforms.uSnow.value = live.ground.snow;
+    groundUniforms.uWet.value = live.ground.wet;
     windUniforms.uTime.value = t;
     windUniforms.uWind.value = w.weather.wind;
     const s = w.sky;

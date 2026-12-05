@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo } from 'react';
 import { nextHumanViewer } from './viewer';
-import { GameCanvas, type CameraView, type CameraViewRequest, type Pick } from '../render';
+import { GameCanvas, type Pick } from '../render';
+import { CameraButtons, useCameraView } from './camera';
 import { DiscardDialog, EmbargoDialog, GameOver, Handoff, Help, Menu, OfferDialog, QUALITY_LABEL, Settings, TradeDialog, VictimDialog, WindfallDialog } from './dialogs';
 import { useGame } from './game';
 import { Actions, Hand, Log, Players, TopBar } from './hud';
@@ -63,16 +64,13 @@ export function GameScreen() {
     [snap, targets, act, mode, s],
   );
 
-  const [view, setView] = useState<CameraViewRequest | undefined>(undefined);
-  const look = useCallback((kind: CameraView) => setView((v) => ({ kind, n: (v?.n ?? 0) + 1 })), []);
+  const { view, look } = useCameraView();
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.target instanceof HTMLInputElement || e.metaKey || e.ctrlKey) return;
       const k = e.key.toLowerCase();
       if (k === 'h') s.toggleUi();
-      else if (k === 't') look('top');
-      else if (k === 'v') look('table');
       else if (k === 'm') sound.update({ muted: !sound.settings.muted });
       else if (k === 'escape') {
         if (s.mode) s.setMode(null);
@@ -85,7 +83,7 @@ export function GameScreen() {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [s, viewer, snap, revealed, act, look]);
+  }, [s, viewer, snap, revealed, act]);
 
   useEffect(() => {
     if (!notice) return;
@@ -143,21 +141,9 @@ export function GameScreen() {
           <button type="button" className="menu-btn" aria-label="Menu" onClick={() => s.open({ kind: 'menu' })}>
             ☰
           </button>
-          <div className="view-btns" role="group" aria-label="Camera">
-            <button type="button" aria-label="Top view (T)" title="Top view (T)" onClick={() => look('top')}>
-              <svg viewBox="0 0 24 24" aria-hidden="true">
-                <path d="M12 4l7 4v8l-7 4-7-4V8z" />
-                <circle cx="12" cy="12" r="1.6" />
-              </svg>
-            </button>
-            <button type="button" aria-label="Table view (V)" title="Table view (V)" onClick={() => look('table')}>
-              <svg viewBox="0 0 24 24" aria-hidden="true">
-                <path d="M4 15l8-5 8 5-8 5z" />
-                <path d="M12 3v5M9.5 5.5L12 8l2.5-2.5" />
-              </svg>
-            </button>
+          <CameraButtons look={look}>
             <MuteButton />
-          </div>
+          </CameraButtons>
           <Players snap={snap} viewer={viewer} name={name} isBot={isBot} />
           <Log snap={snap} name={name} />
           {showHand && (
