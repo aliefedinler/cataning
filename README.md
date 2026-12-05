@@ -77,6 +77,18 @@ The address bar keeps the island, so a link reopens the same board: `?seed=demo&
 
 Vertices are shown as `v23 (FLD4 MTN5 HIL8; 12 pips)`: the hexes they touch and the total dice odds.
 
+## Working together
+
+1. Clone the repository, then `npm install` and `npm run dev`.
+2. Start each piece of work on its own branch from an up-to-date `main`: `git switch main && git pull && git switch -c your-change`.
+3. Before you push, run `npm run check` (typecheck and all tests). Keep the rules in the engine pure; `src/engine/__tests__/architecture.test.ts` fails if a layer imports something it shouldn't.
+4. Push the branch and open a pull request into `main`. GitHub runs the same check and the production build on every pull request (`.github/workflows/check.yml`); merge when it is green.
+5. Record any rule interpretation or design choice in [DECISIONS.md](DECISIONS.md), and any asset you add, with its CC0 or public-domain source, in [CREDITS.md](CREDITS.md).
+
+Formatting: `.prettierrc.json` and `.editorconfig` hold the house style (single quotes, 2 spaces, long lines are fine), so editors with Prettier format the same way.
+
+Branding rule: the game's name was the owner's choice; beyond it, do not use the name "Settlers" or any official art, logos, card designs, icons or flavor text from the board game this plays like. Mechanics are fine. Build assets yourself or use CC0/public-domain ones only.
+
 ## Rules in brief
 
 Standard base game for 3–4 players: 19 land hexes, 18 number tokens, 9 ports, snake-order setup, 4:1 / 3:1 / 2:1 maritime trade, player trades, 25 development cards, and two 2-point awards. First to 10 points on their own turn wins. Rule details and interpretations are in [DECISIONS.md](DECISIONS.md).
