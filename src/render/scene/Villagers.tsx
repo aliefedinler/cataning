@@ -1225,7 +1225,8 @@ export function Villagers({ actors, effects, shadows, stocks }: { actors: Actor[
     const cam = camera.position;
     camera.getWorldDirection(view);
     // Dev-only switch to watch the work up close without the greeting.
-    const greetOff = import.meta.env.DEV && (window as unknown as { __noGreet?: boolean }).__noGreet === true;
+    // The opening flight's drone goes unnoticed: everyone keeps working.
+    const greetOff = live.cinematic > 0 || (import.meta.env.DEV && (window as unknown as { __noGreet?: boolean }).__noGreet === true);
     const cold = live.cold;
     for (let pi = 0; pi < built.puppets.length; pi++) {
       const p = built.puppets[pi]!;

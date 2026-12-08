@@ -4,9 +4,13 @@ import { NeutralToneMapping } from 'three';
 import { QUALITY } from './quality';
 import { BoardScene, type BoardSceneProps } from './scene/BoardScene';
 import { CameraRig, type CameraViewRequest, type ViewInsets } from './scene/CameraRig';
+import { IntroFlight, type IntroEvents } from './scene/IntroFlight';
 import { PerfWatch } from './scene/PerfWatch';
 
 // Post-processing is ~90 KB gzipped. Load it after the board is on screen, and never on Low.
+/** Radius of the island the cameras frame. */
+const FIT_RADIUS = 4.75;
+
 const Effects = lazy(() => import('./scene/Effects').then((m) => ({ default: m.Effects })));
 
 /**
@@ -17,8 +21,11 @@ export function GameCanvas({
   view,
   insets,
   onSlow,
+  intro,
   ...props
 }: BoardSceneProps & {
+  /** Play the opening flight (the orbit camera takes over when this goes away). */
+  intro?: IntroEvents | null;
   view?: CameraViewRequest;
   insets?: ViewInsets;
   /** Called when the frame rate stays low at this quality (to step quality down). */
@@ -40,12 +47,12 @@ export function GameCanvas({
       }}
       onPointerMissed={() => props.onHoverHex?.(null)}
     >
-      <BoardScene {...props} />
-      <CameraRig fitRadius={4.75} view={view} insets={insets} />
-      {onSlow && <PerfWatch onSlow={onSlow} />}
+      <BoardScene {...props} cinematic={!!intro} />
+      {intro ? <IntroFlight board={props.board} fitRadius={FIT_RADIUS} {...intro} /> : <CameraRig fitRadius={FIT_RADIUS} view={view} insets={insets} />}
+      {onSlow && !intro && <PerfWatch onSlow={onSlow} />}
       {q.post !== 'none' && (
         <Suspense fallback={null}>
-          <Effects post={q.post} />
+          <Effects post={q.post} cinematic={!!intro} />
         </Suspense>
       )}
     </Canvas>

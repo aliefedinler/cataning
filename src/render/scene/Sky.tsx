@@ -1,11 +1,14 @@
 import { useFrame, useThree } from '@react-three/fiber';
 import { useEffect, useMemo, useRef } from 'react';
 import { CanvasTexture, Color, DirectionalLight, Fog, HemisphereLight, SRGBColorSpace } from 'three';
-import { blendWorld, groundStep, skipWorldTime, worldAt, worldTime, type RGB, type WorldOptions, type WorldState } from '../../world';
+import { blendWorld, cinematicWorld, groundStep, skipWorldTime, worldAt, worldTime, type RGB, type WorldOptions, type WorldState } from '../../world';
 import { groundUniforms, live, windUniforms } from './live';
 
 /** Seconds for the scene to ease into a new state (a settings change, the sun handing over to the moon). */
 const EASE = 2.5;
+/** Half-width of the sun's shadow map in play (the whole island), and while the opening flight is close in. */
+const SHADOW_EXTENT = 7;
+const CLOSE_SHADOW_EXTENT = 2.8;
 
 const css = (c: RGB) => `rgb(${Math.round(c[0] * 255)}, ${Math.round(c[1] * 255)}, ${Math.round(c[2] * 255)})`;
 
@@ -55,14 +58,18 @@ export function Sky({ shadows, shadowMapSize, options }: { shadows: boolean; sha
   }, [scene, texture, fog]);
 
   const tmp = useMemo(() => new Color(), []);
+  const cinematic = useMemo(cinematicWorld, []);
 
   useFrame((_, delta) => {
     const t = worldTime();
     const dt = Math.min(delta, 0.25);
-    const target = worldAt(t, opts.current);
+    const game = worldAt(t, opts.current);
+    // The opening flight is lit by a low morning sun, and hands over to the game's sky as it lands.
+    const c = live.cinematic;
+    const target = c > 0 ? blendWorld(game, cinematic, c) : game;
     // Ease toward the target instead of jumping, so toggling day/night or weather
     // in the settings fades, and the light swings rather than snaps at dusk.
-    const w = (eased.current = eased.current ? blendWorld(eased.current, target, 1 - Math.exp(-dt / EASE)) : target);
+    const w = (eased.current = eased.current && c < 0.999 ? blendWorld(eased.current, target, 1 - Math.exp(-dt / EASE)) : target);
     live.world = w;
     live.time = t;
     live.ground = groundStep(live.ground, w.weather, dt);
@@ -75,7 +82,22 @@ export function Sky({ shadows, shadowMapSize, options }: { shadows: boolean; sha
 
     const l = sun.current;
     if (l) {
-      l.position.set(s.lightDir[0] * 14, s.lightDir[1] * 14, s.lightDir[2] * 14);
+      // In the opening flight the shadow map follows what the camera looks at and covers less
+      // ground, so close-up shadows are crisp; in play it covers the whole island.
+      const fx = live.focus.x * c;
+      const fz = live.focus.z * c;
+      l.position.set(fx + s.lightDir[0] * 14, s.lightDir[1] * 14, fz + s.lightDir[2] * 14);
+      l.target.position.set(fx, 0, fz);
+      l.target.updateMatrixWorld();
+      const extent = SHADOW_EXTENT + (CLOSE_SHADOW_EXTENT - SHADOW_EXTENT) * c;
+      const cam = l.shadow.camera;
+      if (Math.abs(cam.right - extent) > 1e-3) {
+        cam.left = -extent;
+        cam.right = extent;
+        cam.top = extent;
+        cam.bottom = -extent;
+        cam.updateProjectionMatrix();
+      }
       l.color.setRGB(...s.lightColor);
       l.intensity = s.lightIntensity;
     }
@@ -101,8 +123,9 @@ export function Sky({ shadows, shadowMapSize, options }: { shadows: boolean; sha
     // Mist rolls in from the far side of the table; clear weather has none.
     const f = w.weather.fog;
     fog.color.copy(tmp.setRGB(...s.backBottom));
-    fog.near = 30 - f * 20;
-    fog.far = 90 - f * 62;
+    // The opening flight adds aerial haze, which gives depth at eye level and hides the table's edge.
+    fog.near = 30 - f * 20 + (2.5 - (30 - f * 20)) * c;
+    fog.far = 90 - f * 62 + (10 - (90 - f * 62)) * c;
   }, -1);
 
   return (
@@ -118,10 +141,10 @@ export function Sky({ shadows, shadowMapSize, options }: { shadows: boolean; sha
         shadow-mapSize={[shadowMapSize, shadowMapSize]}
         shadow-bias={-0.0004}
         shadow-normalBias={0.02}
-        shadow-camera-left={-7}
-        shadow-camera-right={7}
-        shadow-camera-top={7}
-        shadow-camera-bottom={-7}
+        shadow-camera-left={-SHADOW_EXTENT}
+        shadow-camera-right={SHADOW_EXTENT}
+        shadow-camera-top={SHADOW_EXTENT}
+        shadow-camera-bottom={-SHADOW_EXTENT}
         shadow-camera-near={1}
         shadow-camera-far={30}
       />

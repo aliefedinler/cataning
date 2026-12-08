@@ -6,6 +6,7 @@ import { createGame } from '../engine';
 import { GameCanvas, QUALITIES, type Quality } from '../render';
 import { AvatarPicker } from './avatars';
 import { CameraButtons, useCameraView, usePanelInset } from './camera';
+import { useIntro } from './intro';
 import { Swatch } from './components';
 import { usePrefs } from './prefs';
 import { loadSave, useSession, type Layout } from './store';
@@ -32,7 +33,9 @@ export function SetupScreen() {
   const saved = useMemo(loadSave, []);
   useEffect(() => setDraft(seed), [seed]);
   const { view, look } = useCameraView();
-  const left = usePanelInset('.setup', uiHidden);
+  const intro = useIntro();
+  const panel = !uiHidden && !intro.playing;
+  const left = usePanelInset('.setup', !panel);
   const insets = useMemo(() => ({ top: 0, bottom: 0, left }), [left]);
   const dayNight = usePrefs((p) => p.dayNight);
   const weather = usePrefs((p) => p.weather);
@@ -45,9 +48,10 @@ export function SetupScreen() {
 
   return (
     <div className="app">
-      <GameCanvas board={board} quality={quality} hoveredHex={hovered} onHoverHex={setHovered} view={view} insets={insets} world={world} />
-      {!uiHidden && <CameraButtons look={look} className="corner" />}
-      {!uiHidden && (
+      <GameCanvas board={board} quality={quality} hoveredHex={hovered} onHoverHex={setHovered} view={view} insets={insets} world={world} intro={intro.events} />
+      {intro.overlay}
+      {panel && <CameraButtons look={look} className="corner" />}
+      {panel && (
         <div className="setup">
           <h1>CATANing</h1>
           <p className="sub">A living tabletop island. Build, trade, and race to 10 points.</p>

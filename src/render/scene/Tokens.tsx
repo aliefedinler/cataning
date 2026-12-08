@@ -18,6 +18,15 @@ const NUMBERS = [2, 3, 4, 5, 6, 8, 9, 10, 11, 12];
 const DIM = new Color(0x6f6a72);
 const WHITE = new Color(0xffffff);
 
+/** Scale of a token `t` seconds after it appears: a quick overshooting pop. */
+function popIn(t: number): number {
+  if (t <= 0) return 0.001;
+  if (t >= 0.45) return 1;
+  const k = t / 0.45;
+  const c = 1.9;
+  return Math.max(0.001, 1 + (c + 1) * Math.pow(k - 1, 3) + c * Math.pow(k - 1, 2));
+}
+
 const _m = new Matrix4();
 const _f = new Matrix4().makeTranslation(0, TOKEN_HEIGHT / 2 + 0.003, 0);
 const _q = new Quaternion();
@@ -87,6 +96,8 @@ export function Tokens({
 
   // When the bounce for the current roll started (set on its first frame).
   const bounce = useRef<{ id: number; t0: number | null } | null>(null);
+  // When the tokens appeared: they pop up onto their pegs (after the opening flight, or a new island).
+  const born = useRef<number | null>(null);
   if (rolled && bounce.current?.id !== rolled.id) bounce.current = { id: rolled.id, t0: null };
 
   useFrame(({ camera, clock }) => {
@@ -95,9 +106,11 @@ export function Tokens({
     const b = bounce.current;
     if (b && b.t0 === null) b.t0 = clock.elapsedTime;
     const k = b && rolled ? tokenPulse(clock.elapsedTime - b.t0!) : 1;
+    born.current ??= clock.elapsedTime;
+    const age = clock.elapsedTime - born.current;
     const y = TILE_TOP + TOKEN_LIFT + TOKEN_HEIGHT / 2;
     numbered.forEach((h, i) => {
-      const s = rolled && rolled.total === h.number ? k : 1;
+      const s = (rolled && rolled.total === h.number ? k : 1) * popIn(age - i * 0.03);
       _m.compose(_p.set(h.center.x, y + (s - 1) * 0.25, h.center.z), _q, _s.setScalar(s));
       meshes.discs.setMatrixAt(i, _m);
       meshes.faces.setMatrixAt(i, _m.multiply(_f));

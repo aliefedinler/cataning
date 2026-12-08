@@ -15,15 +15,17 @@ const NEAR_PER_DISTANCE = 0.03;
 const NEAR_MIN = 0.02;
 const NEAR_MAX = 0.5;
 /** Default view direction (from target toward camera): a 3/4 tabletop angle. */
-const VIEW_DIR = new Vector3(0, 10.2, 9.4).normalize();
+export const VIEW_DIR = new Vector3(0, 10.2, 9.4).normalize();
 /** Straight down, nudged a hair toward the player so "up" on screen is the far side of the table. */
 const TOP_DIR = new Vector3(0, 1, 0.0005).normalize();
 /** The orbit target stays on the tile-top plane, so close zooms land on the land, not under it. */
 const TARGET_Y = 0.26;
-const TARGET = new Vector3(0, TARGET_Y, 0.3);
+export const TARGET = new Vector3(0, TARGET_Y, 0.3);
 const TOP_TARGET = new Vector3(0, TARGET_Y, 0);
 /** Seconds for the camera to glide to a preset view. */
 const GLIDE = 0.7;
+/** Seconds to settle into a new framing when the free part of the screen changes. */
+const SETTLE = 1.6;
 
 /**
  * Tilt limits follow the zoom. From far away any tilt is fine, straight down
@@ -38,6 +40,12 @@ const tiltLimits = (distance: number): [number, number] => {
 };
 
 export type CameraView = 'table' | 'top';
+
+/** The table view with nothing on screen around the island: where the opening flight lands. */
+export function tablePose(camera: PerspectiveCamera, aspect: number, fitRadius: number): { position: Vector3; target: Vector3 } {
+  const fit = frame(camera, aspect, fitRadius, TARGET, VIEW_DIR);
+  return { position: fit.target.clone().addScaledVector(VIEW_DIR, fit.distance), target: fit.target };
+}
 
 /** Screen space covered by the interface (CSS pixels), which framing keeps the island out of. */
 export interface ViewInsets {
@@ -60,6 +68,8 @@ interface Glide {
   toTarget: Vector3;
   from: Spherical;
   to: Spherical;
+  /** How long the glide takes. */
+  seconds: number;
 }
 
 /**
@@ -95,12 +105,25 @@ export function CameraRig({ fitRadius, view, insets }: { fitRadius: number; view
     };
   }, [camera, size.width, size.height, fitRadius, insetTop, insetBottom, insetLeft, insetRight]);
 
+  // Frame the island: at once the first time, then by gliding (a window resize, the setup panel
+  // appearing after the opening flight), until the player moves the camera themselves.
+  const placed = useRef(false);
   useEffect(() => {
+    const c = ref.current;
     if (touched.current || !(camera instanceof PerspectiveCamera)) return;
+    if (placed.current && c && !glide.current) {
+      const to = new Spherical().setFromVector3(VIEW_DIR);
+      to.radius = fits.table.distance;
+      const from = new Spherical().setFromVector3(c.object.position.clone().sub(c.target));
+      glide.current = { t: 0, fromTarget: c.target.clone(), toTarget: fits.table.target.clone(), from, to, seconds: SETTLE };
+      return;
+    }
+    if (glide.current) return;
+    placed.current = true;
     camera.position.copy(fits.table.target).addScaledVector(VIEW_DIR, fits.table.distance);
     camera.lookAt(fits.table.target);
-    ref.current?.target.copy(fits.table.target);
-    ref.current?.update();
+    c?.target.copy(fits.table.target);
+    c?.update();
   }, [camera, fits]);
 
   // Glide to a requested preset view.
@@ -116,7 +139,7 @@ export function CameraRig({ fitRadius, view, insets }: { fitRadius: number; view
     // Turn the short way round.
     while (to.theta - from.theta > Math.PI) to.theta -= Math.PI * 2;
     while (to.theta - from.theta < -Math.PI) to.theta += Math.PI * 2;
-    glide.current = { t: 0, fromTarget: c.target.clone(), toTarget, from, to };
+    glide.current = { t: 0, fromTarget: c.target.clone(), toTarget, from, to, seconds: GLIDE };
     // The fit distance now reflects a deliberate choice, so window resizes should re-frame again.
     touched.current = false;
   }, [view, fits]);
@@ -129,7 +152,7 @@ export function CameraRig({ fitRadius, view, insets }: { fitRadius: number; view
 
     const g = glide.current;
     if (g) {
-      g.t = Math.min(1, g.t + dt / GLIDE);
+      g.t = Math.min(1, g.t + dt / g.seconds);
       const k = g.t * g.t * (3 - 2 * g.t);
       c.target.lerpVectors(g.fromTarget, g.toTarget, k);
       tmp.s.set(

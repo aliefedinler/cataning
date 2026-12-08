@@ -1158,3 +1158,157 @@ kbd {
 .settings h3:first-child {
   margin-top: 0;
 }
+
+/* Opening flight: letterbox, terrain captions, the title, skip. */
+.intro {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  cursor: default;
+  color: #fff;
+  user-select: none;
+}
+.intro-bar {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 10.5vh;
+  background: #050505;
+  transition: transform 0.9s cubic-bezier(0.6, 0, 0.3, 1);
+}
+.intro-bar-top {
+  top: 0;
+}
+.intro-bar-bottom {
+  bottom: 0;
+}
+.intro.land .intro-bar-top {
+  transform: translateY(-100%);
+}
+.intro.land .intro-bar-bottom {
+  transform: translateY(100%);
+}
+.intro-caption {
+  position: absolute;
+  left: clamp(20px, 5vw, 72px);
+  bottom: calc(10.5vh + clamp(18px, 4vh, 40px));
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  opacity: 0;
+  transform: translateY(6px);
+  transition:
+    opacity 0.9s ease,
+    transform 0.9s ease;
+  text-shadow: 0 1px 12px rgba(0, 0, 0, 0.45);
+}
+.intro-caption.on {
+  opacity: 1;
+  transform: none;
+}
+.intro-name {
+  font-family: var(--display);
+  font-weight: 700;
+  font-size: clamp(22px, 3.2vw, 38px);
+  letter-spacing: 0.02em;
+}
+.intro-resource {
+  font-weight: 700;
+  font-size: clamp(11px, 1.1vw, 14px);
+  letter-spacing: 0.32em;
+  text-transform: uppercase;
+  opacity: 0.85;
+}
+.intro-name::before {
+  content: '';
+  display: block;
+  width: 36px;
+  height: 2px;
+  margin-bottom: 10px;
+  background: rgba(255, 255, 255, 0.8);
+}
+.intro-title {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  text-align: center;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 1.6s ease;
+  text-shadow: 0 2px 30px rgba(0, 0, 0, 0.4);
+}
+.intro-title h1 {
+  margin: 0;
+  font-size: clamp(44px, 9vw, 120px);
+  font-weight: 800;
+  letter-spacing: 0.3em;
+  transition: letter-spacing 3.2s cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+.intro-title p {
+  margin: 6px 0 0;
+  font-weight: 700;
+  font-size: clamp(12px, 1.4vw, 17px);
+  letter-spacing: 0.4em;
+  text-transform: uppercase;
+  opacity: 0.9;
+}
+.intro-title.on {
+  opacity: 1;
+}
+.intro-title.on h1 {
+  letter-spacing: 0.06em;
+}
+.intro.land .intro-title {
+  opacity: 0;
+  transition-duration: 0.8s;
+}
+.intro-skip {
+  position: absolute;
+  right: clamp(16px, 4vw, 56px);
+  bottom: calc(10.5vh / 2 - 17px);
+  background: rgba(255, 255, 255, 0.08);
+  color: rgba(255, 255, 255, 0.85);
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  border-radius: 999px;
+  padding: 6px 16px;
+  font: inherit;
+  font-weight: 700;
+  font-size: 13px;
+  letter-spacing: 0.08em;
+  cursor: pointer;
+  transition: opacity 0.4s;
+}
+.intro-skip:hover {
+  background: rgba(255, 255, 255, 0.16);
+}
+.intro.land .intro-skip {
+  opacity: 0;
+}
+.intro-fade-in {
+  position: absolute;
+  inset: 0;
+  background: #000;
+  pointer-events: none;
+  animation: intro-fade-in 2.2s ease 0.2s both;
+}
+@keyframes intro-fade-in {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+.intro-veil {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  background: #000;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.38s ease;
+}
+.intro-veil.on {
+  opacity: 1;
+}

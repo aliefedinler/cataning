@@ -231,6 +231,24 @@ export function worldAt(t: number, opts: WorldOptions = { cycle: true, weather: 
   return { sky: overcast(skyAt(phase), weather), weather };
 }
 
+/** Phase of the day the opening flight is lit by: the low, warm sun of early morning. */
+export const CINEMATIC_PHASE = 0.315;
+
+/**
+ * The opening flight's world: low golden sun, a light breeze, and an outdoor
+ * sky (blue overhead, warm haze at the horizon) instead of the tabletop's
+ * plain backdrop. The sun is a little stronger against the sky light, for
+ * deeper shadows.
+ */
+export function cinematicWorld(): WorldState {
+  const weather: Weather = { ...CLEAR, wind: 0.3 };
+  const sky = skyAt(CINEMATIC_PHASE);
+  return {
+    sky: { ...sky, lightIntensity: sky.lightIntensity * 1.15, hemiIntensity: sky.hemiIntensity * 0.85, backTop: hex(0x86aed6), backBottom: hex(0xf2d7b4) },
+    weather,
+  };
+}
+
 /** Blend two world states (`k` = 0 gives `a`). Used to ease the scene into a new state, so nothing ever jumps. */
 export function blendWorld(a: WorldState, b: WorldState, k: number): WorldState {
   const s = a.sky;

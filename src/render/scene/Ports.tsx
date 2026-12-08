@@ -37,7 +37,7 @@ const _dir = new Vector3();
  * All docks are one merged mesh; boards and faces are one instanced mesh each
  * (faces from a texture atlas), so the whole harbor costs three draw calls.
  */
-export function Ports({ ports, shadows }: { ports: PortLayout[]; shadows: boolean }) {
+export function Ports({ ports, shadows, signs = true }: { ports: PortLayout[]; shadows: boolean; /** Show the trade signs (hidden in the opening flight). */ signs?: boolean }) {
   const n = Math.max(1, ports.length);
   const built = useMemo(() => {
     const parts = ports.map(buildDockGeometry);
@@ -100,8 +100,8 @@ export function Ports({ ports, shadows }: { ports: PortLayout[]; shadows: boolea
   return (
     <group>
       <mesh geometry={built.docks} material={dockMaterial} castShadow={shadows} receiveShadow={shadows} />
-      <primitive object={built.boards} castShadow={shadows} />
-      <primitive object={built.faces} />
+      {signs && <primitive object={built.boards} castShadow={shadows} />}
+      {signs && <primitive object={built.faces} />}
     </group>
   );
 }

@@ -38,6 +38,8 @@ export interface BoardSceneProps {
   roll?: RollFx | null;
   /** Day and night cycle and weather on or off. Both on when absent. */
   world?: WorldOptions;
+  /** The opening flight is playing: the island without its game markings (number tokens, port signs, hover ring). */
+  cinematic?: boolean;
 }
 
 const WORLD_DEFAULT: WorldOptions = { cycle: true, weather: true };
@@ -50,7 +52,7 @@ const SNOWFLAKES = { low: 150, medium: 400, high: 800 } as const;
  * Everything inside the canvas. Reads the board and pieces it is given and
  * reports clicks on legal spots through onPick; it never changes game state.
  */
-export function BoardScene({ board, quality, hoveredHex = null, onHoverHex, pieces, targets, onPick, roll = null, world = WORLD_DEFAULT }: BoardSceneProps) {
+export function BoardScene({ board, quality, hoveredHex = null, onHoverHex, pieces, targets, onPick, roll = null, world = WORLD_DEFAULT, cinematic = false }: BoardSceneProps) {
   const q = QUALITY[quality];
   const layout = useMemo(() => boardLayout(board), [board]);
   const centers = useMemo(() => layout.hexes.map((h) => h.center), [layout]);
@@ -100,12 +102,12 @@ export function BoardScene({ board, quality, hoveredHex = null, onHoverHex, piec
       <Tiles hexes={layout.hexes} tiles={board.hexes} subdivisions={q.tileSubdivisions} shadows={q.shadows} onHover={onHoverHex} />
       <Props instances={life.props} shadows={q.shadows} />
       <Villagers actors={life.actors} effects={life.effects} shadows={q.shadows} stocks={stocks} />
-      <Tokens hexes={layout.hexes} shadows={q.shadows} robberHex={pieces?.robberHex ?? null} rolled={roll} />
+      {!cinematic && <Tokens hexes={layout.hexes} shadows={q.shadows} robberHex={pieces?.robberHex ?? null} rolled={roll} />}
       <RollEffects fx={roll} hexes={layout.hexes} stocks={stocks} piles={life.piles} />
-      <Ports ports={layout.ports} shadows={q.shadows} />
+      <Ports ports={layout.ports} shadows={q.shadows} signs={!cinematic} />
       {pieces && <Pieces layout={layout} data={pieces} shadows={q.shadows} />}
       {targets && onPick && <Targets layout={layout} targets={targets} onPick={onPick} />}
-      <HexHighlight center={hovered} />
+      {!cinematic && <HexHighlight center={hovered} />}
       <NightLights lamps={lamps} glow={glow} />
       <Clouds />
       <Gulls />
