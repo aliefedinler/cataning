@@ -61,13 +61,13 @@ export function IntroFlight({ board, fitRadius, onCaption, onFinale, onDone }: I
     const f = introAt(plan, t, endFov.current);
     // Hovering: a slow, slightly irregular drift, smaller as the camera settles at the end.
     const hover = 1 - smoothEnd(t, plan.duration);
-    f.position.x += (Math.sin(t * 0.71) * 0.6 + Math.sin(t * 1.93 + 1.3) * 0.4) * 0.006 * hover;
-    f.position.y += (Math.sin(t * 0.53 + 0.4) * 0.6 + Math.sin(t * 1.37) * 0.4) * 0.007 * hover;
-    f.position.z += (Math.sin(t * 0.61 + 2.1) * 0.6 + Math.sin(t * 1.71 + 0.2) * 0.4) * 0.006 * hover;
+    f.position.x += (Math.sin(t * 0.37) * 0.6 + Math.sin(t * 0.91 + 1.3) * 0.4) * 0.0035 * hover;
+    f.position.y += (Math.sin(t * 0.29 + 0.4) * 0.6 + Math.sin(t * 0.77) * 0.4) * 0.004 * hover;
+    f.position.z += (Math.sin(t * 0.33 + 2.1) * 0.6 + Math.sin(t * 0.83 + 0.2) * 0.4) * 0.0035 * hover;
     camera.position.copy(f.position);
     camera.up.set(0, 1, 0);
     camera.lookAt(f.look);
-    camera.rotateZ(f.roll + Math.sin(t * 0.9 + 0.7) * 0.004 * hover);
+    camera.rotateZ(f.roll + Math.sin(t * 0.47 + 0.7) * 0.0025 * hover);
     camera.fov = f.fov;
     camera.near = 0.02;
     camera.updateProjectionMatrix();

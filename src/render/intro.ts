@@ -43,18 +43,44 @@ export const INTRO_FOV = 46;
 export const MIN_CLEARANCE = 0.13;
 
 /** Half the length of a tracking pass along the direction of travel, and how far to the side of the subject it runs. */
-const PASS_HALF = 0.55;
-const PASS_SIDE = 0.95;
+const PASS_HALF = 0.85;
+const PASS_SIDE = 1.45;
 /** How much slower the camera moves during a pass than in between. */
 const PASS_SLOW = 0.45;
 const SAMPLES = 2400;
+/** A stop's caption shows while its subject is within this angle (radians) of the view's center. */
+const CAPTION_ANGLE = 0.5;
+/** Blur radius, in samples, that turns the waypoint polyline into flowing curves. */
+const PATH_SMOOTH = 70;
+/** Blur radius, in samples, for changes of speed. */
+const SPEED_SMOOTH = 160;
+/** How far the view turns from straight ahead toward the subject: between passes, and during one. */
+const SUBJECT_PULL = 0.35;
+const PASS_PULL = 1;
 /** Stiffness of the camera gimbal (per second): lower is lazier, smoother pans. */
-const GIMBAL = 1.7;
+const GIMBAL = 2;
 
 const smooth = (a: number, b: number, x: number) => {
   const k = Math.min(1, Math.max(0, (x - a) / (b - a)));
   return k * k * (3 - 2 * k);
 };
+
+/** Three passes of a box blur (close to a Gaussian), with the ends held in place. */
+function blur(values: number[], radius: number): number[] {
+  let a = values.slice();
+  const n = a.length;
+  for (let pass = 0; pass < 3; pass++) {
+    const sum = new Float64Array(n + 1);
+    for (let i = 0; i < n; i++) sum[i + 1] = sum[i]! + a[i]!;
+    const b = a.slice();
+    for (let i = 1; i < n - 1; i++) {
+      const r = Math.min(radius, i, n - 1 - i);
+      b[i] = (sum[i + r + 1]! - sum[i - r]!) / (2 * r + 1);
+    }
+    a = b;
+  }
+  return a;
+}
 
 /** Top of whatever is under (x, z): water, a tile, or the trees and peaks on it. */
 export function obstacleTop(hexes: readonly HexLayout[], x: number, z: number): number {
@@ -144,7 +170,7 @@ export interface IntroFrame {
 }
 
 export interface IntroPlan {
-  stops: { hex: HexId; terrain: Terrain; caption: string; t0: number; t1: number }[];
+  stops: { hex: HexId; terrain: Terrain; caption: string; t0: number; t1: number; x: number; y: number; z: number }[];
   /** When the climb back to the table begins (the title shows from here). */
   finale: number;
   duration: number;
@@ -185,8 +211,11 @@ export function planIntro(layout: BoardLayout, end: { position: Vector3; target:
     const t = flat(next).sub(flat(prev));
     if (t.lengthSq() < 1e-6) t.set(1, 0, 0);
     t.normalize();
-    // Inward, toward the middle of the island, square to the direction of travel.
-    const out = flat(c).negate();
+    // Inward, toward the middle of the island, square to the direction of travel. The first and
+    // last passes stay on the sea side instead: the flight arrives from the sea and leaves toward
+    // the table view, and the subject must stay in front of the camera on the way in and out.
+    const seaward = i === 0 || i === stops.length - 1;
+    const out = seaward ? flat(c) : flat(c).negate();
     out.addScaledVector(t, -out.dot(t));
     if (out.lengthSq() < 0.04) out.set(-t.z, 0, t.x);
     out.normalize();
@@ -223,6 +252,28 @@ export function planIntro(layout: BoardLayout, end: { position: Vector3; target:
   const n = SAMPLES;
   const points: Vector3[] = [];
   for (let i = 0; i < n; i++) points.push(curve.getPointAt(i / (n - 1)));
+  // Waypoints are found on the unsmoothed curve (smoothing cuts corners, but keeps sample order).
+  const raw = points.map((p) => p.clone());
+  // Iron out the corners at the waypoints: a drone flies long, flowing curves. The start and the
+  // landing keep their exact positions.
+  const flowing = blur(
+    points.map((p) => p.x),
+    PATH_SMOOTH,
+  );
+  const flowingY = blur(
+    points.map((p) => p.y),
+    PATH_SMOOTH,
+  );
+  const flowingZ = blur(
+    points.map((p) => p.z),
+    PATH_SMOOTH,
+  );
+  for (let i = 0; i < n; i++) {
+    const u = i / (n - 1);
+    const k = smooth(0, 0.03, u) * (1 - smooth(0.9, 1, u));
+    const p = points[i]!;
+    p.set(p.x + (flowing[i]! - p.x) * k, p.y + (flowingY[i]! - p.y) * k, p.z + (flowingZ[i]! - p.z) * k);
+  }
   const floor = points.map((p) => obstacleTop(hexes, p.x, p.z) + MIN_CLEARANCE);
   for (let pass = 0; pass < 3; pass++) {
     for (let i = 0; i < n; i++) points[i]!.y = Math.max(points[i]!.y, floor[i]!);
@@ -249,7 +300,7 @@ export function planIntro(layout: BoardLayout, end: { position: Vector3; target:
     let best = from;
     let d = Infinity;
     for (let i = from; i < n; i++) {
-      const e = points[i]!.distanceToSquared(w.p);
+      const e = raw[i]!.distanceToSquared(w.p);
       if (e < d) {
         d = e;
         best = i;
@@ -269,7 +320,9 @@ export function planIntro(layout: BoardLayout, end: { position: Vector3; target:
   for (let k = 0; k + 1 < keys.length; k++) {
     const i0 = keys[k]!.i;
     const i1 = Math.max(keys[k + 1]!.i, i0 + 1);
-    for (let i = i0; i <= Math.min(i1, n - 1); i++) looks[i] = keys[k]!.look.clone().lerp(keys[k + 1]!.look, smooth(i0, i1, i));
+    // Let go of the last subject early and settle on the next one well before reaching it.
+    const i2 = i1;
+    for (let i = i0; i <= Math.min(i1, n - 1); i++) looks[i] = keys[k]!.look.clone().lerp(keys[k + 1]!.look, smooth(i0, i2, i));
   }
   for (let i = 0; i < n; i++) looks[i] ??= end.target.clone();
 
@@ -282,16 +335,20 @@ export function planIntro(layout: BoardLayout, end: { position: Vector3; target:
     if (!(way[k]!.slow && way[k + 1]!.slow)) continue;
     const i0 = at[k]!;
     const i1 = at[k + 1]!;
-    const ramp = Math.max(1, Math.round((i1 - i0) * 0.35));
+    const ramp = Math.max(1, Math.round((i1 - i0) * 0.8));
     for (let i = Math.max(0, i0 - ramp); i <= Math.min(n - 1, i1 + ramp); i++) slow[i] = Math.max(slow[i]!, smooth(i0 - ramp, i0, i) * (1 - smooth(i1, i1 + ramp, i)));
   }
-  const speed = (i: number) => {
+  const cruiseSpeed = (i: number) => {
     const p = points[i]!;
     const h = Math.max(0, p.y - groundTop(hexes, p.x, p.z));
+    return (0.3 + 0.45 * h) * (1 - (1 - PASS_SLOW) * slow[i]!);
+  };
+  // Speed changes are spread out over a long stretch, so the camera never visibly brakes or surges.
+  const cruise = blur(Array.from({ length: n }, (_, i) => cruiseSpeed(i)), SPEED_SMOOTH);
+  const speed = (i: number) => {
     const u = arc[i]! / length;
-    const v = (0.3 + 0.45 * h) * (1 - (1 - PASS_SLOW) * slow[i]!);
     // Ease in from a hover at the start, and settle into the table view at the end.
-    return v * (0.14 + 0.86 * smooth(0, 0.05, u)) * (0.08 + 0.92 * smooth(0, 0.12, 1 - u));
+    return cruise[i]! * (0.14 + 0.86 * smooth(0, 0.06, u)) * (0.08 + 0.92 * smooth(0, 0.14, 1 - u));
   };
   const times = new Float64Array(n);
   for (let i = 1; i < n; i++) times[i] = times[i - 1]! + (arc[i]! - arc[i - 1]!) / (0.5 * (speed(i) + speed(i - 1)));
@@ -301,7 +358,26 @@ export function planIntro(layout: BoardLayout, end: { position: Vector3; target:
   // A gimbal: the view direction follows the planned one through a critically damped spring,
   // so pans start and stop softly and never snap. It lets go near the end, where the view
   // must land exactly on the table camera's.
-  const dirOf = (i: number) => looks[i]!.clone().sub(points[i]!).normalize();
+  // The camera mostly looks where it is flying, tipped down a little, and turns toward each
+  // subject as it passes (more during a pass, less in between), like a drone pilot framing a reveal.
+  const climbU = arc[at[at.length - 3]!]! / length;
+  const dirOf = (i: number) => {
+    const ahead = points[Math.min(n - 1, i + 24)]!.clone().sub(points[Math.max(0, i - 24)]!);
+    const toSubject = looks[i]!.clone().sub(points[i]!).normalize();
+    // Look at the subject from a little higher than it is: the horizon stays in the shot.
+    toSubject.y = toSubject.y * 0.6 + 0.02;
+    toSubject.normalize();
+    if (ahead.lengthSq() < 1e-8) return toSubject;
+    ahead.normalize();
+    ahead.y -= 0.06;
+    ahead.normalize();
+    const u = arc[i]! / length;
+    // Fully on the subject: at the start (the island ahead), on the closing pull-back (flying
+    // backward and up, where "ahead" is the sky), and whenever ahead points away from the subject.
+    const away = smooth(0.25, -0.35, ahead.dot(toSubject));
+    const w = Math.max(1 - smooth(0.02, 0.08, u), smooth(climbU - 0.01, climbU + 0.03, u), away, SUBJECT_PULL + (PASS_PULL - SUBJECT_PULL) * slow[i]!);
+    return ahead.multiplyScalar(1 - w).addScaledVector(toSubject, w).normalize();
+  };
   const gimbal = dirOf(0);
   const spin = new Vector3();
   const acc = new Vector3();
@@ -351,7 +427,7 @@ export function planIntro(layout: BoardLayout, end: { position: Vector3; target:
   const climbAt = at[at.length - 3]!;
   const stopsOut = stops.map((h, i) => {
     const k = way.findIndex((w) => w.stop === i);
-    return { hex: h.id, terrain: h.terrain, caption: INTRO_CAPTION[h.terrain], t0: times[at[k]!]!, t1: times[at[k + 1]!]! };
+    return { hex: h.id, terrain: h.terrain, caption: INTRO_CAPTION[h.terrain], t0: times[at[k]!]!, t1: times[at[k + 1]!]!, x: h.center.x, y: TILE_TOP + SUBJECT[h.terrain], z: h.center.z };
   });
   return { stops: stopsOut, finale: times[climbAt]!, duration, times, points, looks, rolls, fadeFrom: arc[climbAt]! };
 }
@@ -373,6 +449,21 @@ export function introAt(plan: IntroPlan, t: number, endFov: number): IntroFrame 
   const look = looks[lo]!.clone().lerp(looks[hi]!, k);
   const roll = rolls[lo]! + (rolls[hi]! - rolls[lo]!) * k;
   const f = smooth(plan.finale, plan.duration, time);
-  const shot = plan.stops.findIndex((s) => time >= s.t0 - 0.4 && time <= s.t1 + 0.4);
+  // The caption names the tile actually in the middle of the frame: of the stops around this
+  // time, the one whose subject sits closest to the view's center, if it is near the center.
+  // Compared across the ground only: the framing keeps subjects low in the frame, under the horizon.
+  const ray = look.clone().sub(position).setY(0);
+  let shot = -1;
+  let best = CAPTION_ANGLE;
+  plan.stops.forEach((s, i) => {
+    if (time < s.t0 - 2 || time > s.t1 + 2) return;
+    const to = new Vector3(s.x - position.x, 0, s.z - position.z);
+    if (to.length() > 3 || ray.lengthSq() < 1e-8) return;
+    const a = ray.angleTo(to);
+    if (a < best) {
+      best = a;
+      shot = i;
+    }
+  });
   return { position, look, roll, fov: INTRO_FOV + (endFov - INTRO_FOV) * f, cinematic: 1 - f, shot };
 }

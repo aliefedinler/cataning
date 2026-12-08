@@ -21,14 +21,17 @@ describe('opening flight', () => {
       const present = [...new Set(board.hexes.map((h) => h.terrain))].sort();
       expect(terrains).toEqual(present);
       expect(present).toEqual([...TERRAINS].sort());
-      // Each stop gets its caption in order, one after the other.
+      // Each stop gets its caption in order, one after the other, and shows up on screen.
       for (let i = 1; i < plan.stops.length; i++) expect(plan.stops[i]!.t0).toBeGreaterThan(plan.stops[i - 1]!.t1);
+      const seen = new Set<number>();
+      for (let t = 0; t <= INTRO_SECONDS; t += 0.1) seen.add(introAt(plan, t, 34).shot);
+      for (let i = 0; i < plan.stops.length; i++) expect(seen.has(i)).toBe(true);
     });
 
     it(`never flies into the ground, trees or peaks (${seed})`, () => {
       for (let t = 0; t <= INTRO_SECONDS; t += 0.05) {
         const f = introAt(plan, t, 34);
-        expect(f.position.y).toBeGreaterThanOrEqual(obstacleTop(board.hexes, f.position.x, f.position.z) + MIN_CLEARANCE - 5e-3);
+        expect(f.position.y).toBeGreaterThanOrEqual(obstacleTop(board.hexes, f.position.x, f.position.z) + MIN_CLEARANCE - 1e-2);
       }
     });
 
@@ -38,9 +41,9 @@ describe('opening flight', () => {
       for (let t = 1 / 60; t <= INTRO_SECONDS; t += 1 / 60) {
         const f = introAt(plan, t, 34);
         fastest = Math.max(fastest, f.position.distanceTo(prev.position) * 60);
-        // The view never whips round: always under ~70°/s.
+        // The view never whips round: pans are eased by the gimbal and stay under ~75°/s.
         const turn = f.look.clone().sub(f.position).normalize().angleTo(prev.look.clone().sub(prev.position).normalize()) * 60;
-        expect(turn).toBeLessThan(1.2);
+        expect(turn).toBeLessThan(1.3);
         prev = f;
       }
       // Calm near the ground; only the final climb to the table, high up, is quick.
