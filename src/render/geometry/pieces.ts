@@ -7,6 +7,8 @@ import { bake, type Part } from './models';
  * colors (Saffron next to wheat) still stand out, and each player has its own
  * roof shape, so color is never the only cue:
  *   0 gable roof, 1 pyramid roof, 2 dome, 3 tall cone.
+ * Roofs are the player's own color, the same as their roads (not a darker
+ * shade), so from straight above a building matches the roads around it.
  * Local origin is the ground point under the piece; +z is the front.
  */
 
@@ -15,17 +17,6 @@ const DOOR = 0x2a1d14;
 const WINDOW = 0xffe2a0;
 
 export type RoofStyle = 0 | 1 | 2 | 3;
-
-/** Roof color: darker than the walls, or lighter for very dark players. */
-export function roofColor(hex: number): number {
-  const r = (hex >> 16) & 255;
-  const g = (hex >> 8) & 255;
-  const b = hex & 255;
-  const lum = (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255;
-  const k = lum < 0.3 ? 1.9 : 0.68;
-  const f = (c: number) => Math.min(255, Math.round(c * k + (lum < 0.3 ? 18 : 0)));
-  return (f(r) << 16) | (f(g) << 8) | f(b);
-}
 
 function gable(w: number, h: number, d: number): BufferGeometry {
   const s = new Shape();
@@ -80,7 +71,7 @@ export function settlementGeometry(player: number): BufferGeometry {
     const style = (player % 4) as RoofStyle;
     return bake([
       { geo: new BoxGeometry(0.19, 0.03, 0.17), color: PLINTH, pos: [0, 0.015, 0] },
-      ...house(0.13, 0.085, 0.115, 0, 0, 0.03, style, wall, roofColor(wall)),
+      ...house(0.13, 0.085, 0.115, 0, 0, 0.03, style, wall, wall),
       { geo: new BoxGeometry(0.03, 0.05, 0.006), color: DOOR, pos: [0, 0.055, 0.059] },
       { geo: new BoxGeometry(0.022, 0.02, 0.006), color: WINDOW, pos: [0.04, 0.075, 0.059] },
     ]).scale(PIECE_SCALE, PIECE_SCALE, PIECE_SCALE);
@@ -90,12 +81,11 @@ export function settlementGeometry(player: number): BufferGeometry {
 export function cityGeometry(player: number): BufferGeometry {
   return cached(`c${player}`, () => {
     const wall = playerColor(player);
-    const top = roofColor(wall);
     const style = (player % 4) as RoofStyle;
     return bake([
       { geo: new BoxGeometry(0.28, 0.03, 0.21), color: PLINTH, pos: [0, 0.015, 0] },
-      ...house(0.17, 0.1, 0.14, 0.035, 0.02, 0.03, style, wall, top),
-      ...house(0.085, 0.2, 0.085, -0.075, -0.035, 0.03, style, wall, top),
+      ...house(0.17, 0.1, 0.14, 0.035, 0.02, 0.03, style, wall, wall),
+      ...house(0.085, 0.2, 0.085, -0.075, -0.035, 0.03, style, wall, wall),
       { geo: new BoxGeometry(0.034, 0.055, 0.006), color: DOOR, pos: [0.035, 0.058, 0.091] },
       { geo: new BoxGeometry(0.022, 0.022, 0.006), color: WINDOW, pos: [0.085, 0.09, 0.091] },
       { geo: new BoxGeometry(0.02, 0.026, 0.006), color: WINDOW, pos: [-0.075, 0.17, 0.0085] },
