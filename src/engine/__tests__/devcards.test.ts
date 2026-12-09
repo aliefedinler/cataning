@@ -130,6 +130,7 @@ describe('warden', () => {
     });
     r = act(s, { type: 'PLAY_WARDEN', playerId: 1 });
     expect(r.state.awards.army).toBe(0);
+    expect(r.events).toContainEqual({ type: 'AWARD_KEPT', award: 'army', holder: 0, challenger: 1, count: 3 });
 
     // Player 1 goes to 4: takes it.
     s = edit(giveDev(r.state, 1, 'warden'), (d) => {
@@ -139,6 +140,7 @@ describe('warden', () => {
     r = act(s, { type: 'PLAY_WARDEN', playerId: 1 });
     expect(r.state.awards.army).toBe(1);
     expect(r.events).toContainEqual({ type: 'AWARD_CHANGED', award: 'army', from: 0, to: 1 });
+    expect(r.events.filter((e) => e.type === 'AWARD_KEPT')).toEqual([]);
   });
 });
 

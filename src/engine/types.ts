@@ -233,6 +233,8 @@ export type GameEvent =
   | { type: 'TRADE_COMPLETED'; tradeId: number; from: PlayerId; to: PlayerId; gave: ResourceBag; got: ResourceBag }
   | { type: 'TRADE_CANCELLED'; tradeId: number }
   | { type: 'AWARD_CHANGED'; award: 'road' | 'army'; from: PlayerId | null; to: PlayerId | null }
+  /** A player drew level with the award holder, who keeps it (ties never take an award). count: road length or Wardens. */
+  | { type: 'AWARD_KEPT'; award: 'road' | 'army'; holder: PlayerId; challenger: PlayerId; count: number }
   | { type: 'PHASE_CHANGED'; phase: PhaseKind }
   | { type: 'TURN_STARTED'; playerId: PlayerId; turn: number }
   | { type: 'GAME_WON'; playerId: PlayerId; victoryPoints: number };

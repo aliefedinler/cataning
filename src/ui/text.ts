@@ -89,6 +89,10 @@ export function describeEvent(e: GameEvent, name: NameOf, view: PlayerView): str
       return null;
     case 'AWARD_CHANGED':
       return e.to === null ? `Nobody holds the ${AWARD_NAME[e.award]} now.` : `${says(e.to, 'takes')} the ${AWARD_NAME[e.award]}!`;
+    case 'AWARD_KEPT': {
+      const what = e.award === 'road' ? `${e.count} roads` : `${e.count} Wardens`;
+      return `${says(e.challenger, 'ties')} at ${what} — ${says(e.holder, 'keeps')} the ${AWARD_NAME[e.award]}.`;
+    }
     case 'PHASE_CHANGED':
       return null;
     case 'TURN_STARTED':

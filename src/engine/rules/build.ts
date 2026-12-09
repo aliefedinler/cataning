@@ -3,7 +3,7 @@ import { COSTS, TERRAIN_RESOURCE } from '../constants';
 import { canPlaceRoad, canPlaceSettlement, hasAnyRoadSpot, playerOf, topo, vertexOpen } from '../queries';
 import type { ActionOf, GameState, ProductionGain } from '../types';
 import { isIndex, must } from '../util';
-import { updateRoadAward } from './awards';
+import { roadScores, updateRoadAward } from './awards';
 import { err, requireTurn, setPhase, type Emit, type Handler } from './common';
 
 // ---------------------------------------------------------------------------
@@ -31,6 +31,7 @@ export const buildSettlement: Handler<ActionOf<'BUILD_SETTLEMENT'>> = {
   apply(state, a, emit) {
     const p = playerOf(state, a.playerId);
     const setup = state.phase.kind === 'setup' ? state.phase : null;
+    const before = setup ? null : roadScores(state);
     if (!setup) {
       subBag(p.resources, COSTS.settlement);
       addBag(state.bank, COSTS.settlement);
@@ -46,7 +47,7 @@ export const buildSettlement: Handler<ActionOf<'BUILD_SETTLEMENT'>> = {
       setup.lastVertex = a.vertexId;
     } else {
       // A new settlement can cut an opponent's road.
-      updateRoadAward(state, emit);
+      updateRoadAward(state, emit, must(before));
     }
   },
 };
@@ -98,6 +99,7 @@ export const buildRoad: Handler<ActionOf<'BUILD_ROAD'>> = {
     const p = playerOf(state, a.playerId);
     const phase = state.phase;
     const free = phase.kind !== 'main';
+    const before = roadScores(state);
     if (!free) {
       subBag(p.resources, COSTS.road);
       addBag(state.bank, COSTS.road);
@@ -105,7 +107,7 @@ export const buildRoad: Handler<ActionOf<'BUILD_ROAD'>> = {
     state.roads[a.edgeId] = a.playerId;
     p.pieces.roads -= 1;
     emit({ type: 'ROAD_BUILT', playerId: a.playerId, edgeId: a.edgeId, free });
-    updateRoadAward(state, emit);
+    updateRoadAward(state, emit, before);
 
     if (phase.kind === 'setup') {
       phase.index += 1;
