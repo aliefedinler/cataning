@@ -117,10 +117,24 @@ export function createBot(playerId: PlayerId, seed: string | number, level: BotL
         if (hard && (from >= 8 || (from === leader && from >= view.players[me]!.publicVictoryPoints + 3))) {
           return of('RESPOND_TRADE').find((a) => a.response === 'decline') ?? null;
         }
-        const helps = RESOURCES.some((r) => offer.give[r] > 0 && need[r] > 0);
-        const affordable = RESOURCES.every((r) => offer.get[r] === 0 || hand[r] - offer.get[r] >= need[r]);
-        const accept = of('RESPOND_TRADE').find((a) => a.response === 'accept');
-        if (helps && affordable && accept) return accept;
+        // Offers may list choices on either side: weigh every pair it could pick.
+        const accept = best(
+          of('RESPOND_TRADE').filter((a) => {
+            if (a.response !== 'accept') return false;
+            const get = a.get ?? offer.give[0]!;
+            const give = a.give ?? offer.get[0]!;
+            const helps = RESOURCES.some((r) => (get[r] ?? 0) > 0 && need[r] > 0);
+            const affordable = RESOURCES.every((r) => !give[r] || hand[r] - give[r]! >= need[r]);
+            return helps && affordable;
+          }),
+          (a) => {
+            const get = a.get ?? offer.give[0]!;
+            const give = a.give ?? offer.get[0]!;
+            // Most of what it needs for the fewest spare cards.
+            return RESOURCES.reduce((s, r) => s + Math.min(get[r] ?? 0, need[r]) * 10 - (give[r] ?? 0), 0);
+          },
+        );
+        if (accept) return accept;
         return of('RESPOND_TRADE').find((a) => a.response === 'decline') ?? null;
       }
 
@@ -366,15 +380,17 @@ function chooseMaritime(
   return null;
 }
 
-function chooseOffer(goal: Goal, hand: ResourceBag, giveCount = 1): { give: BagInput; get: BagInput } | null {
+/** Its best spare card for 1 of what it is missing; when it misses several kinds, any one of them will do. */
+function chooseOffer(goal: Goal, hand: ResourceBag, giveCount = 1): { give: BagInput; get: BagInput | BagInput[] } | null {
   const need = missingFor(goal, hand);
   const cost = bags.bag(GOAL_COST[goal]);
-  const want = RESOURCES.find((r) => need[r] > 0);
-  const spare = RESOURCES.filter((r) => hand[r] - cost[r] > 0 && r !== want).sort(
+  const wants = RESOURCES.filter((r) => need[r] > 0);
+  const spare = RESOURCES.filter((r) => hand[r] - cost[r] > 0 && !wants.includes(r)).sort(
     (a, b) => hand[b] - cost[b] - (hand[a] - cost[a]),
   )[0];
-  if (!want || !spare || hand[spare] - cost[spare] < giveCount) return null;
-  return { give: { [spare]: giveCount }, get: { [want]: 1 } };
+  if (!wants.length || !spare || hand[spare] - cost[spare] < giveCount) return null;
+  const get = wants.map((r) => ({ [r]: 1 }));
+  return { give: { [spare]: giveCount }, get: get.length === 1 ? get[0]! : get };
 }
 
 // ---------------------------------------------------------------------------

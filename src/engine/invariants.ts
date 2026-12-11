@@ -90,7 +90,10 @@ export function checkInvariants(state: GameState): string[] {
   if (ph.kind === 'ended' && victoryPoints(state, ph.winner) < state.config.victoryPoints) {
     problems.push('winner does not have enough points');
   }
-  if (state.trade && bagTotal(state.trade.give) === 0) problems.push('empty trade offer');
+  if (state.trade) {
+    const sides = [state.trade.give, state.trade.get];
+    if (sides.some((side) => side.length === 0 || side.some((b) => bagTotal(b) === 0))) problems.push('empty trade offer');
+  }
 
   return problems;
 }

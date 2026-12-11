@@ -62,7 +62,19 @@ export function getLegalActions(state: GameState, playerId: PlayerId): LegalMove
       const trade = state.trade;
       if (!isCurrent) {
         if (trade && trade.responses[playerId]) {
-          push({ type: 'RESPOND_TRADE', playerId, tradeId: trade.id, response: 'accept' });
+          // One accept per pair of choices; a side with a single choice needs no pick.
+          for (const give of trade.get) {
+            for (const get of trade.give) {
+              push({
+                type: 'RESPOND_TRADE',
+                playerId,
+                tradeId: trade.id,
+                response: 'accept',
+                ...(trade.get.length > 1 ? { give } : {}),
+                ...(trade.give.length > 1 ? { get } : {}),
+              });
+            }
+          }
           push({ type: 'RESPOND_TRADE', playerId, tradeId: trade.id, response: 'decline' });
           templates.push({ type: 'COUNTER_TRADE', playerId, tradeId: trade.id });
         }

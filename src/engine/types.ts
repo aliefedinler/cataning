@@ -100,7 +100,8 @@ export type PhaseKind = Phase['kind'];
 
 export type TradeResponse =
   | { status: 'pending' }
-  | { status: 'accepted' }
+  /** Accepted, from the responder's point of view: the choice they made from each side of the offer. */
+  | { status: 'accepted'; give: ResourceBag; get: ResourceBag }
   | { status: 'declined' }
   /** Counter offer, from the responder's point of view: responder gives `give`, gets `get`. */
   | { status: 'countered'; give: ResourceBag; get: ResourceBag };
@@ -108,10 +109,16 @@ export type TradeResponse =
 export interface TradeOffer {
   id: number;
   from: PlayerId;
-  /** What the proposer gives. */
-  give: ResourceBag;
-  /** What the proposer wants. */
-  get: ResourceBag;
+  /**
+   * What the proposer gives: one of these, picked by whoever accepts. Usually a
+   * single bag; several for "1 Wool or 1 Grain".
+   */
+  give: ResourceBag[];
+  /**
+   * What the proposer wants: one of these, picked by whoever accepts. "Anything
+   * but Wool" is one bag per other resource.
+   */
+  get: ResourceBag[];
   /** Indexed by PlayerId. null for the proposer's own slot. */
   responses: (TradeResponse | null)[];
 }
@@ -172,8 +179,13 @@ export type Action =
   | { type: 'DISCARD'; playerId: PlayerId; resources: BagInput }
   | { type: 'MOVE_ROBBER'; playerId: PlayerId; hexId: HexId; victimId: PlayerId | null }
   | { type: 'MARITIME_TRADE'; playerId: PlayerId; give: Resource; get: Resource }
-  | { type: 'OFFER_TRADE'; playerId: PlayerId; give: BagInput; get: BagInput }
-  | { type: 'RESPOND_TRADE'; playerId: PlayerId; tradeId: number; response: 'accept' | 'decline' }
+  /** Each side is one bag, or a list of alternatives (the partner picks one). */
+  | { type: 'OFFER_TRADE'; playerId: PlayerId; give: BagInput | BagInput[]; get: BagInput | BagInput[] }
+  /**
+   * Accepting picks one alternative from each side, from the responder's point of view:
+   * `give` from the offer's `get`, `get` from the offer's `give`. Optional where a side has one.
+   */
+  | { type: 'RESPOND_TRADE'; playerId: PlayerId; tradeId: number; response: 'accept' | 'decline'; give?: BagInput; get?: BagInput }
   | { type: 'COUNTER_TRADE'; playerId: PlayerId; tradeId: number; give: BagInput; get: BagInput }
   | { type: 'CONFIRM_TRADE'; playerId: PlayerId; tradeId: number; partnerId: PlayerId }
   | { type: 'CANCEL_TRADE'; playerId: PlayerId; tradeId: number }

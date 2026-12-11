@@ -1,8 +1,8 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import type { ClientSnapshot } from '../client';
 import { bags, RESOURCES, type Action, type PlayerId, type Resource, type ResourceBag } from '../engine';
 import { QUALITIES, type Quality } from '../render';
-import { Bag, Modal, ResourceIcon, Stepper, Swatch } from './components';
+import { Modal, ResourceIcon, Stepper, Swatch } from './components';
 import { AWARD_NAME, DEV_NAME, RESOURCE_NAME, ROBBER_NAME } from './names';
 import { usePrefs } from './prefs';
 import { SoundControls } from './sound';
@@ -10,8 +10,6 @@ import { SAVE_KEY, useSession } from './store';
 import type { NameOf } from './text';
 
 type Act = (a: Action) => boolean;
-/** How long a trade offer you can't pay stays up before you pass on it. */
-const AUTO_PASS_MS = 2500;
 const empty = (): ResourceBag => bags.emptyBag();
 const total = (b: ResourceBag) => RESOURCES.reduce((s, r) => s + b[r], 0);
 
@@ -107,192 +105,6 @@ export function EmbargoDialog({ viewer, act }: { viewer: PlayerId; act: Act }) {
           Declare embargo
         </button>
       </footer>
-    </Modal>
-  );
-}
-
-/** Another player's offer, waiting on the viewer's answer. */
-export function OfferDialog({ snap, viewer, act, name }: { snap: ClientSnapshot; viewer: PlayerId; act: Act; name: NameOf }) {
-  const trade = snap.view.trade;
-  const [counter, setCounter] = useState<{ give: ResourceBag; get: ResourceBag } | null>(null);
-  const me = snap.view.me;
-  const pending = !!trade && trade.from !== viewer && trade.responses[viewer]?.status === 'pending' && !!me;
-  const accept = snap.legal.actions.find((a) => a.type === 'RESPOND_TRADE' && a.response === 'accept');
-  const tradeId = trade?.id;
-  const canPay = !!accept;
-  // Can't pay and not countering: pass on our own after a moment instead of making the player click.
-  useEffect(() => {
-    if (!pending || canPay || counter || tradeId === undefined) return;
-    const id = setTimeout(() => act({ type: 'RESPOND_TRADE', playerId: viewer, tradeId, response: 'decline' }), AUTO_PASS_MS);
-    return () => clearTimeout(id);
-  }, [pending, canPay, counter, tradeId, viewer, act]);
-  if (!pending || !trade || !me) return null;
-  if (counter) {
-    const valid = total(counter.give) > 0 && total(counter.get) > 0 && RESOURCES.every((r) => !(counter.give[r] && counter.get[r]));
-    return (
-      <Modal title={`Counter ${name(trade.from)}'s offer`} onClose={() => setCounter(null)} wide>
-        <TermsEditor give={counter.give} get={counter.get} have={me.resources} onChange={setCounter} />
-        <footer>
-          <button type="button" onClick={() => setCounter(null)}>
-            Back
-          </button>
-          <button
-            type="button"
-            className="primary"
-            disabled={!valid}
-            onClick={() => act({ type: 'COUNTER_TRADE', playerId: viewer, tradeId: trade.id, give: counter.give, get: counter.get })}
-          >
-            Send counter-offer
-          </button>
-        </footer>
-      </Modal>
-    );
-  }
-  return (
-    <Modal title={<><Swatch p={trade.from} /> {name(trade.from)} offers a trade</>}>
-      <div className="terms">
-        <div>
-          <h3>You get</h3>
-          <Bag bag={trade.give} big />
-        </div>
-        <div>
-          <h3>You give</h3>
-          <Bag bag={trade.get} big />
-        </div>
-      </div>
-      {!accept && <p className="warn">You don't have the cards they're asking for. Passing…</p>}
-      <footer>
-        <button type="button" onClick={() => act({ type: 'RESPOND_TRADE', playerId: viewer, tradeId: trade.id, response: 'decline' })}>
-          Decline
-        </button>
-        <button type="button" onClick={() => setCounter({ give: { ...trade.get }, get: { ...trade.give } })}>
-          Counter…
-        </button>
-        <button type="button" className="primary" disabled={!accept} onClick={() => accept && act(accept)}>
-          Accept
-        </button>
-      </footer>
-    </Modal>
-  );
-}
-
-/** Two rows of steppers: what you give (limited by your hand) and what you want. */
-export function TermsEditor({
-  give,
-  get,
-  have,
-  onChange,
-}: {
-  give: ResourceBag;
-  get: ResourceBag;
-  have: ResourceBag;
-  onChange: (t: { give: ResourceBag; get: ResourceBag }) => void;
-}) {
-  return (
-    <div className="terms-editor">
-      <div>
-        <h3>You give</h3>
-        {RESOURCES.map((r) => (
-          <Stepper key={r} label={<ResourceIcon r={r} />} value={give[r]} max={have[r]} onChange={(v) => onChange({ give: { ...give, [r]: v }, get: { ...get, [r]: v > 0 ? 0 : get[r] } })} />
-        ))}
-      </div>
-      <div>
-        <h3>You want</h3>
-        {RESOURCES.map((r) => (
-          <Stepper key={r} label={<ResourceIcon r={r} />} value={get[r]} max={9} onChange={(v) => onChange({ get: { ...get, [r]: v }, give: { ...give, [r]: v > 0 ? 0 : give[r] } })} />
-        ))}
-      </div>
-    </div>
-  );
-}
-
-export function TradeDialog({ snap, viewer, act, name }: { snap: ClientSnapshot; viewer: PlayerId; act: Act; name: NameOf }) {
-  const open = useSession((s) => s.open);
-  const me = snap.view.me;
-  const [give, setGive] = useState<Resource | null>(null);
-  const [get, setGet] = useState<Resource | null>(null);
-  const [terms, setTerms] = useState({ give: empty(), get: empty() });
-  if (!me) return null;
-  const trade = snap.view.trade && snap.view.trade.from === viewer ? snap.view.trade : null;
-  const maritime = give && get && snap.legal.actions.find((a) => a.type === 'MARITIME_TRADE' && a.give === give && a.get === get);
-  const canOffer = snap.legal.templates.some((t) => t.type === 'OFFER_TRADE');
-  const validOffer = total(terms.give) > 0 && total(terms.get) > 0 && RESOURCES.every((r) => me.resources[r] >= terms.give[r]);
-  return (
-    <Modal title="Trade" onClose={() => open(null)} wide>
-      <section>
-        <h3>With the bank</h3>
-        <p className="muted small">Your rates: {RESOURCES.map((r) => `${me.tradeRatios[r]}:1 ${RESOURCE_NAME[r]}`).join(' · ')}</p>
-        <div className="bank-row">
-          <div>
-            <span className="muted small">Give</span>
-            <ResourcePicker value={give} onChange={setGive} disabled={(r) => me.resources[r] < me.tradeRatios[r]} />
-          </div>
-          <div>
-            <span className="muted small">Get 1</span>
-            <ResourcePicker value={get} onChange={setGet} disabled={(r) => r === give || snap.view.bank[r] < 1} />
-          </div>
-        </div>
-        <footer>
-          <button type="button" className="primary" disabled={!maritime} onClick={() => maritime && act(maritime) && setGet(null)}>
-            {give ? `Give ${me.tradeRatios[give]} ${RESOURCE_NAME[give]}` : 'Give'} → {get ? `get 1 ${RESOURCE_NAME[get]}` : 'get 1'}
-          </button>
-        </footer>
-      </section>
-      <section>
-        <h3>With other players</h3>
-        {trade ? (
-          <div className="offer-status">
-            <p>
-              You offered <Bag bag={trade.give} /> for <Bag bag={trade.get} />
-            </p>
-            <ul>
-              {trade.responses.map((r, p) =>
-                r === null ? null : (
-                  <li key={p}>
-                    <Swatch p={p} /> {name(p)}:{' '}
-                    {r.status === 'pending' && <span className="muted">thinking…</span>}
-                    {r.status === 'declined' && <span className="muted">no thanks</span>}
-                    {r.status === 'accepted' && <b>accepts</b>}
-                    {r.status === 'countered' && (
-                      <span>
-                        counters: gives <Bag bag={r.give} />, wants <Bag bag={r.get} />
-                      </span>
-                    )}
-                    {(r.status === 'accepted' || r.status === 'countered') &&
-                      (() => {
-                        const confirm = snap.legal.actions.find((a) => a.type === 'CONFIRM_TRADE' && a.partnerId === p);
-                        return (
-                          <button type="button" className="primary small" disabled={!confirm} onClick={() => confirm && act(confirm)}>
-                            Trade with {name(p)}
-                          </button>
-                        );
-                      })()}
-                  </li>
-                ),
-              )}
-            </ul>
-            <footer>
-              <button type="button" onClick={() => act({ type: 'CANCEL_TRADE', playerId: viewer, tradeId: trade.id })}>
-                Withdraw offer
-              </button>
-            </footer>
-          </div>
-        ) : (
-          <>
-            <TermsEditor give={terms.give} get={terms.get} have={me.resources} onChange={setTerms} />
-            <footer>
-              <button
-                type="button"
-                className="primary"
-                disabled={!canOffer || !validOffer}
-                onClick={() => act({ type: 'OFFER_TRADE', playerId: viewer, give: terms.give, get: terms.get }) && setTerms({ give: empty(), get: empty() })}
-              >
-                Offer to everyone
-              </button>
-            </footer>
-          </>
-        )}
-      </section>
     </Modal>
   );
 }

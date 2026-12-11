@@ -2,7 +2,8 @@ import { useCallback, useEffect, useMemo } from 'react';
 import { nextHumanViewer } from './viewer';
 import { GameCanvas, type Pick } from '../render';
 import { CameraButtons, useCameraView } from './camera';
-import { DiscardDialog, EmbargoDialog, GameOver, Handoff, Help, Menu, OfferDialog, QUALITY_LABEL, Settings, TradeDialog, VictimDialog, WindfallDialog } from './dialogs';
+import { DiscardDialog, EmbargoDialog, GameOver, Handoff, Help, Menu, QUALITY_LABEL, Settings, VictimDialog, WindfallDialog } from './dialogs';
+import { canAcceptOffer, OfferDialog, TradeDialog } from './trade';
 import { useGame } from './game';
 import { Actions, Hand, Log, Players, TopBar } from './hud';
 import { RollCenter, TurnBanner, useRollFx } from './juice';
@@ -19,12 +20,25 @@ export function GameScreen() {
   const { client, mode, dialog, revealed, quality, uiHidden, error, notice } = s;
   const isBot = useCallback((p: number) => client?.seats[p]?.kind === 'bot', [client]);
 
+  // Humans who can't pay for the open offer in any way never see it: pass for them at once.
+  const tradeId = snap?.view.trade?.id;
+  const mustPass = useMemo(() => {
+    const t = snap?.view.trade;
+    if (!client || !t) return [];
+    return client.seats.flatMap((seat, p) => (seat.kind === 'human' && t.responses[p]?.status === 'pending' && !canAcceptOffer(client.snapshot(p)) ? [p] : []));
+  }, [client, snap]);
+  useEffect(() => {
+    if (tradeId === undefined) return;
+    for (const p of mustPass) act({ type: 'RESPOND_TRADE', playerId: p, tradeId, response: 'decline' });
+  }, [mustPass, tradeId, act]);
+
   // Pass-and-play: whenever a different human must act, hand the device over.
   useEffect(() => {
     if (!client || !snap) return;
+    if (snap.actor !== null && mustPass.includes(snap.actor)) return; // passing for them; no hand-over
     const next = nextHumanViewer(client.seats, snap.actor, viewer, snap.view.currentPlayer);
     if (next !== viewer) s.setViewer(next, client.seats.filter((x) => x.kind === 'human').length <= 1);
-  }, [client, snap, viewer, s]);
+  }, [client, snap, viewer, s, mustPass]);
 
   // Autosave after every change; clear the save once the game is over.
   useEffect(() => {

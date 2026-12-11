@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import { getLegalActions } from '../legal';
 import { maritimeRatio } from '../queries';
-import type { GameState, PortKind } from '../types';
+import type { ActionOf, GameState, PortKind } from '../types';
 import { act, eventTypes, give, mainPhase, placeBuilding, rejects, setPhase, T } from './helpers';
 
 function portVertex(state: GameState, kind: PortKind): number {
@@ -143,5 +144,58 @@ describe('player trades', () => {
 
   it('only happens in the main phase', () => {
     rejects(setPhase(base, { kind: 'preRoll' }), offer, 'WRONG_PHASE');
+  });
+});
+
+describe('offers with choices ("or" and "anything")', () => {
+  // P0 has wool and grain; P1 stone and clay; P2 only timber.
+  const base = give(give(give(mainPhase(0), 0, { wool: 2, grain: 1 }), 1, { stone: 2, clay: 1 }), 2, { timber: 2 });
+  const either: ActionOf<'OFFER_TRADE'> = { type: 'OFFER_TRADE', playerId: 0, give: [{ wool: 1 }, { grain: 1 }], get: [{ stone: 1 }, { clay: 1 }] };
+
+  it('the partner picks one choice from each side, and the trade uses those', () => {
+    let s = act(base, either).state;
+    expect(s.trade!.give).toHaveLength(2);
+    s = act(s, { type: 'RESPOND_TRADE', playerId: 1, tradeId: 1, response: 'accept', give: { clay: 1 }, get: { grain: 1 } }).state;
+    expect(s.trade!.responses[1]).toMatchObject({ status: 'accepted', give: { clay: 1 }, get: { grain: 1 } });
+    s = act(s, { type: 'CONFIRM_TRADE', playerId: 0, tradeId: 1, partnerId: 1 }).state;
+    expect(s.players[0]!.resources).toMatchObject({ wool: 2, grain: 0, clay: 1, stone: 0 });
+    expect(s.players[1]!.resources).toMatchObject({ grain: 1, clay: 0, stone: 2 });
+  });
+
+  it('an accept must say which choice when a side has several, and only listed ones', () => {
+    const s = act(base, either).state;
+    rejects(s, { type: 'RESPOND_TRADE', playerId: 1, tradeId: 1, response: 'accept' }, 'TRADE_INVALID');
+    rejects(s, { type: 'RESPOND_TRADE', playerId: 1, tradeId: 1, response: 'accept', give: { stone: 1 } }, 'TRADE_INVALID');
+    rejects(s, { type: 'RESPOND_TRADE', playerId: 1, tradeId: 1, response: 'accept', give: { stone: 2 }, get: { wool: 1 } }, 'TRADE_INVALID');
+    // P2 has neither stone nor clay.
+    rejects(s, { type: 'RESPOND_TRADE', playerId: 2, tradeId: 1, response: 'accept', give: { stone: 1 }, get: { wool: 1 } }, 'INSUFFICIENT_RESOURCES');
+  });
+
+  it('"anything but Wool": every other resource is a choice', () => {
+    const any: ActionOf<'OFFER_TRADE'> = { type: 'OFFER_TRADE', playerId: 0, give: { wool: 1 }, get: [{ timber: 1 }, { clay: 1 }, { grain: 1 }, { stone: 1 }] };
+    let s = act(base, any).state;
+    s = act(s, { type: 'RESPOND_TRADE', playerId: 2, tradeId: 1, response: 'accept', give: { timber: 1 } }).state;
+    s = act(s, { type: 'CONFIRM_TRADE', playerId: 0, tradeId: 1, partnerId: 2 }).state;
+    expect(s.players[0]!.resources).toMatchObject({ wool: 1, timber: 1 });
+    expect(s.players[2]!.resources).toMatchObject({ wool: 1, timber: 1 });
+  });
+
+  it('the proposer must be able to pay every choice they offer', () => {
+    rejects(base, { ...either, give: [{ wool: 1 }, { timber: 1 }] }, 'INSUFFICIENT_RESOURCES');
+  });
+
+  it('no resource on both sides, no empty or repeated choices, at most 5', () => {
+    rejects(base, { ...either, get: [{ stone: 1 }, { wool: 1 }] }, 'TRADE_INVALID');
+    rejects(base, { ...either, get: [{ stone: 1 }, {}] }, 'TRADE_INVALID');
+    rejects(base, { ...either, get: [{ stone: 1 }, { stone: 1 }] }, 'TRADE_INVALID');
+    rejects(base, { ...either, get: [] }, 'BAD_ACTION');
+    rejects(base, { ...either, get: [{ stone: 1 }, { clay: 1 }, { timber: 1 }, { stone: 2 }, { clay: 2 }, { timber: 2 }] }, 'BAD_ACTION');
+  });
+
+  it('lists one accept per pair of choices the responder can pay', () => {
+    const s = act(base, either).state;
+    const accepts = getLegalActions(s, 1).actions.filter((a) => a.type === 'RESPOND_TRADE' && a.response === 'accept');
+    expect(accepts).toHaveLength(4);
+    expect(getLegalActions(s, 2).actions.filter((a) => a.type === 'RESPOND_TRADE' && a.response === 'accept')).toHaveLength(0);
   });
 });

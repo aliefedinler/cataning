@@ -7,6 +7,36 @@ export function bagText(b: BagInput): string {
   return parts.length ? parts.join(', ') : 'nothing';
 }
 
+/**
+ * The count of an "anything but …" side: every option is `n` of a single resource,
+ * and together they are every resource the other side doesn't use. Null otherwise.
+ */
+export function anyCount(side: readonly BagInput[], other: readonly BagInput[]): number | null {
+  if (side.length < 2) return null;
+  const used = RESOURCES.filter((r) => other.some((b) => (b[r] ?? 0) > 0));
+  const rest = RESOURCES.filter((r) => !used.includes(r));
+  if (side.length !== rest.length) return null;
+  let n: number | null = null;
+  for (const b of side) {
+    const rs = RESOURCES.filter((r) => (b[r] ?? 0) > 0);
+    if (rs.length !== 1 || !rest.includes(rs[0]!)) return null;
+    const c = b[rs[0]!]!;
+    if (n !== null && c !== n) return null;
+    n = c;
+  }
+  return n;
+}
+
+/** "1 Wool", "1 Wool or 1 Grain", "1 of anything but Wool". */
+export function sideText(side: readonly BagInput[], other: readonly BagInput[]): string {
+  const n = anyCount(side, other);
+  if (n !== null) {
+    const used = RESOURCES.filter((r) => other.some((b) => (b[r] ?? 0) > 0));
+    return used.length ? `${n} of anything but ${used.map((r) => RESOURCE_NAME[r]).join(' or ')}` : `${n} of anything`;
+  }
+  return side.map(bagText).join(' or ');
+}
+
 export type NameOf = (p: PlayerId) => string;
 
 /** One line for the game log, or null for events not worth a line. */
@@ -75,10 +105,10 @@ export function describeEvent(e: GameEvent, name: NameOf, view: PlayerView): str
     case 'MARITIME_TRADED':
       return `${name(e.playerId)} traded ${e.giveCount} ${RESOURCE_NAME[e.give]} for 1 ${RESOURCE_NAME[e.get]}.`;
     case 'TRADE_OFFERED':
-      return `${says(e.offer.from, 'offers')} ${bagText(e.offer.give)} for ${bagText(e.offer.get)}.`;
+      return `${says(e.offer.from, 'offers')} ${sideText(e.offer.give, e.offer.get)} for ${sideText(e.offer.get, e.offer.give)}.`;
     case 'TRADE_RESPONDED': {
       const r = e.response;
-      if (r.status === 'accepted') return `${says(e.playerId, 'accepts')}.`;
+      if (r.status === 'accepted') return `${says(e.playerId, 'accepts')}: ${bagText(r.give)} for ${bagText(r.get)}.`;
       if (r.status === 'declined') return `${says(e.playerId, 'declines')}.`;
       if (r.status === 'countered') return `${says(e.playerId, 'counters')}: ${bagText(r.give)} for ${bagText(r.get)}.`;
       return null;
