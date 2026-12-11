@@ -1,6 +1,7 @@
 import type { MeshStandardMaterial, WebGLProgramParametersWithUniforms } from 'three';
 import type { Terrain } from '../../engine';
 import { groundUniforms } from './live';
+import { addRollLight } from './roll-light-surface';
 
 /**
  * How readily each terrain takes snow (0..1). Mountains go white first and all
@@ -84,12 +85,16 @@ export function addWeather(shader: WebGLProgramParametersWithUniforms, snowy: nu
     );
 }
 
-/** A material with `addWeather` applied (on top of any shader change it already makes). */
+/**
+ * A material with `addWeather` applied (on top of any shader change it already makes),
+ * and the roll spotlight, which works from the same world position.
+ */
 export function weatherMaterial<M extends MeshStandardMaterial>(material: M, snowy: number | 'attribute', key: string): M {
   const before = material.onBeforeCompile.bind(material);
   material.onBeforeCompile = (shader, renderer) => {
     before(shader, renderer);
     addWeather(shader, snowy);
+    addRollLight(shader);
   };
   const prevKey = material.customProgramCacheKey.bind(material);
   material.customProgramCacheKey = () => `${prevKey()}|wx-${key}`;

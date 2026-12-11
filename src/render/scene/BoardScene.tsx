@@ -20,6 +20,7 @@ import { Props } from './Props';
 import { Tiles } from './Tiles';
 import { Targets, type Pick, type TargetSet } from './Targets';
 import { RollEffects, type RollFx } from './RollFx';
+import { RollLight } from './RollLight';
 import { Tokens } from './Tokens';
 import { Tray } from './Tray';
 import { Villagers } from './Villagers';
@@ -34,7 +35,7 @@ export interface BoardSceneProps {
   /** Legal spots to highlight for the player whose turn it is. */
   targets?: TargetSet | null;
   onPick?: (pick: Pick) => void;
-  /** The last dice roll, to show on the board (token bounce, paying hexes, rising cards). */
+  /** The last dice roll, to show on the board (token bounce, rolled hexes lit and the rest dimmed, rising cards). */
   roll?: RollFx | null;
   /** Day and night cycle and weather on or off. Both on when absent. */
   world?: WorldOptions;
@@ -104,6 +105,7 @@ export function BoardScene({ board, quality, hoveredHex = null, onHoverHex, piec
       <Villagers actors={life.actors} effects={life.effects} shadows={q.shadows} stocks={stocks} />
       {!cinematic && <Tokens hexes={layout.hexes} shadows={q.shadows} robberHex={pieces?.robberHex ?? null} rolled={roll} />}
       <RollEffects fx={roll} hexes={layout.hexes} stocks={stocks} piles={life.piles} />
+      <RollLight fx={cinematic ? null : roll} hexes={layout.hexes} robberHex={pieces?.robberHex ?? null} />
       <Ports ports={layout.ports} shadows={q.shadows} signs={!cinematic} />
       {pieces && <Pieces layout={layout} data={pieces} shadows={q.shadows} />}
       {targets && onPick && <Targets layout={layout} targets={targets} onPick={onPick} />}

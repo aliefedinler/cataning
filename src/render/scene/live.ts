@@ -24,3 +24,16 @@ export const windUniforms = { uTime: { value: 0 }, uWind: { value: 0.15 } };
 
 /** Uniforms shared by every surface that gets wet or snowed on. */
 export const groundUniforms = { uSnow: { value: 0 }, uWet: { value: 0 } };
+
+/** Land hexes the roll spotlight can address (the base board has 19). */
+export const MAX_ROLL_HEXES = 19;
+
+/**
+ * The roll spotlight, shared by tiles, props and the coast. `uRollHex[i]` is
+ * (x, z, state): state 1 for a hex that produces on the roll, 0 for one that
+ * dims, -1 for an unused slot. `uRoll` is the strength (0 = off).
+ */
+export const rollUniforms = {
+  uRollHex: { value: Array.from({ length: MAX_ROLL_HEXES }, () => new Vector3(0, 0, -1)) },
+  uRoll: { value: 0 },
+};
