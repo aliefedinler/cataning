@@ -1,6 +1,6 @@
 import { addBag, bagTotal, hasBag, isResource, parseBag, subBag } from '../bag';
 import { maritimeRatio, playerOf } from '../queries';
-import { RESOURCES, type ActionOf, type GameState, type ResourceBag, type RuleError, type TradeOffer } from '../types';
+import { RESOURCES, type ActionOf, type BagInput, type GameState, type ResourceBag, type RuleError, type TradeOffer } from '../types';
 import { isIndex, must } from '../util';
 import { err, requireTurn, type Handler } from './common';
 
@@ -49,6 +49,40 @@ function checkTerms(give: unknown, get: unknown): { give: ResourceBag; get: Reso
   return { give: g, get: w };
 }
 
+/** Most alternatives one side of an offer may list (one per resource). */
+export const MAX_TRADE_OPTIONS = RESOURCES.length;
+
+/** One side of an offer: a single bag, or a list of alternatives. Each non-empty, no repeats. */
+function parseSide(input: unknown): ResourceBag[] | RuleError {
+  const list = Array.isArray(input) ? input : [input];
+  if (list.length === 0 || list.length > MAX_TRADE_OPTIONS) return err('BAD_ACTION', 'Offer 1 to 5 choices per side');
+  const out: ResourceBag[] = [];
+  for (const item of list) {
+    const b = parseBag(item);
+    if (!b) return err('BAD_ACTION', 'Bad resource list');
+    if (bagTotal(b) === 0) return err('TRADE_INVALID', 'Both sides must give something');
+    if (out.some((o) => sameBag(o, b))) return err('TRADE_INVALID', 'The same choice is listed twice');
+    out.push(b);
+  }
+  return out;
+}
+
+function sameBag(a: BagInput, b: BagInput): boolean {
+  return RESOURCES.every((r) => (a[r] ?? 0) === (b[r] ?? 0));
+}
+
+/** Offer terms: both sides parsed, and no resource anywhere on both sides. */
+function checkOffer(give: unknown, get: unknown): { give: ResourceBag[]; get: ResourceBag[] } | RuleError {
+  const g = parseSide(give);
+  if (isError(g)) return g;
+  const w = parseSide(get);
+  if (isError(w)) return w;
+  if (RESOURCES.some((r) => g.some((b) => b[r] > 0) && w.some((b) => b[r] > 0))) {
+    return err('TRADE_INVALID', 'The same resource cannot be on both sides');
+  }
+  return { give: g, get: w };
+}
+
 function isError(x: unknown): x is RuleError {
   return typeof x === 'object' && x !== null && 'code' in x;
 }
@@ -63,15 +97,17 @@ export const offerTrade: Handler<ActionOf<'OFFER_TRADE'>> = {
   validate(state, a) {
     const turn = requireTurn(state, a.playerId, ['main']);
     if (turn) return turn;
-    const terms = checkTerms(a.give, a.get);
+    const terms = checkOffer(a.give, a.get);
     if (isError(terms)) return terms;
-    if (!hasBag(playerOf(state, a.playerId).resources, terms.give)) {
+    // Whichever choice the partner takes, the proposer must be able to pay it.
+    const hand = playerOf(state, a.playerId).resources;
+    if (!terms.give.every((b) => hasBag(hand, b))) {
       return err('INSUFFICIENT_RESOURCES', "You don't have what you're offering");
     }
     return null;
   },
   apply(state, a, emit) {
-    const terms = checkTerms(a.give, a.get);
+    const terms = checkOffer(a.give, a.get);
     if (isError(terms)) return;
     if (state.trade) emit({ type: 'TRADE_CANCELLED', tradeId: state.trade.id });
     const offer: TradeOffer = {
@@ -87,20 +123,52 @@ export const offerTrade: Handler<ActionOf<'OFFER_TRADE'>> = {
   },
 };
 
+/**
+ * The choice an accept makes from one side of the offer: the given bag if it
+ * is one of the options, or the only option when there is just one.
+ */
+function pickOption(options: ResourceBag[], picked: unknown): ResourceBag | RuleError {
+  if (picked === undefined) {
+    if (options.length === 1) return options[0]!;
+    return err('TRADE_INVALID', 'Pick which of the choices you want');
+  }
+  const b = parseBag(picked);
+  if (!b) return err('BAD_ACTION', 'Bad resource list');
+  const hit = options.find((o) => sameBag(o, b));
+  return hit ?? err('TRADE_INVALID', "That isn't one of the choices on offer");
+}
+
+/** What an accept means, from the responder's point of view. */
+function acceptTerms(offer: TradeOffer, a: ActionOf<'RESPOND_TRADE'>): { give: ResourceBag; get: ResourceBag } | RuleError {
+  const give = pickOption(offer.get, a.give);
+  if (isError(give)) return give;
+  const get = pickOption(offer.give, a.get);
+  if (isError(get)) return get;
+  return { give, get };
+}
+
 export const respondTrade: Handler<ActionOf<'RESPOND_TRADE'>> = {
   validate(state, a) {
     const offer = openTrade(state, a.tradeId);
     if (isError(offer)) return offer;
     if (a.playerId === offer.from) return err('TRADE_INVALID', "You can't answer your own offer");
     if (a.response !== 'accept' && a.response !== 'decline') return err('BAD_ACTION', 'Answer accept or decline');
-    if (a.response === 'accept' && !hasBag(playerOf(state, a.playerId).resources, offer.get)) {
-      return err('INSUFFICIENT_RESOURCES', "You don't have what they're asking for");
+    if (a.response === 'accept') {
+      const terms = acceptTerms(offer, a);
+      if (isError(terms)) return terms;
+      if (!hasBag(playerOf(state, a.playerId).resources, terms.give)) {
+        return err('INSUFFICIENT_RESOURCES', "You don't have what they're asking for");
+      }
     }
     return null;
   },
   apply(state, a, emit) {
     const offer = must(state.trade);
-    const response = a.response === 'accept' ? ({ status: 'accepted' } as const) : ({ status: 'declined' } as const);
+    const terms = a.response === 'accept' ? acceptTerms(offer, a) : null;
+    const response =
+      terms && !isError(terms)
+        ? ({ status: 'accepted', give: { ...terms.give }, get: { ...terms.get } } as const)
+        : ({ status: 'declined' } as const);
     offer.responses[a.playerId] = response;
     emit({ type: 'TRADE_RESPONDED', tradeId: offer.id, playerId: a.playerId, response });
   },
@@ -135,8 +203,7 @@ export function tradeTerms(
 ): { proposerGives: ResourceBag; partnerGives: ResourceBag } | null {
   const r = offer.responses[partnerId];
   if (!r) return null;
-  if (r.status === 'accepted') return { proposerGives: offer.give, partnerGives: offer.get };
-  if (r.status === 'countered') return { proposerGives: r.get, partnerGives: r.give };
+  if (r.status === 'accepted' || r.status === 'countered') return { proposerGives: r.get, partnerGives: r.give };
   return null;
 }
 

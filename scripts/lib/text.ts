@@ -54,6 +54,11 @@ export function bagText(b: Partial<ResourceBag>): string {
   return parts.length ? parts.join(', ') : 'nothing';
 }
 
+/** One side of an offer: a bag, or alternatives joined with "or". */
+export function sideText(side: Partial<ResourceBag> | Partial<ResourceBag>[]): string {
+  return (Array.isArray(side) ? side : [side]).map(bagText).join(' or ');
+}
+
 function portText(k: PortKind): string {
   return k === 'any' ? '3:1 any' : `2:1 ${k}`;
 }
@@ -165,9 +170,10 @@ export function actionText(state: GameState, a: Action): string {
     case 'MARITIME_TRADE':
       return `Trade ${queries.maritimeRatio(state, a.playerId, a.give)} ${a.give} → 1 ${a.get} with the bank`;
     case 'OFFER_TRADE':
-      return `Offer ${bagText(a.give)} for ${bagText(a.get)}`;
+      return `Offer ${sideText(a.give)} for ${sideText(a.get)}`;
     case 'RESPOND_TRADE':
-      return a.response === 'accept' ? 'Accept the offer' : 'Decline the offer';
+      if (a.response === 'decline') return 'Decline the offer';
+      return a.give || a.get ? `Accept: give ${a.give ? bagText(a.give) : 'what they ask'}, get ${a.get ? bagText(a.get) : 'what they offer'}` : 'Accept the offer';
     case 'COUNTER_TRADE':
       return `Counter: give ${bagText(a.give)} for ${bagText(a.get)}`;
     case 'CONFIRM_TRADE':
@@ -237,7 +243,7 @@ export function eventText(state: GameState, e: GameEvent): string | null {
     case 'MARITIME_TRADED':
       return `${playerName(e.playerId)} trades ${e.giveCount} ${e.give} for 1 ${e.get}`;
     case 'TRADE_OFFERED':
-      return `${playerName(e.offer.from)} offers ${bagText(e.offer.give)} for ${bagText(e.offer.get)}`;
+      return `${playerName(e.offer.from)} offers ${sideText(e.offer.give)} for ${sideText(e.offer.get)}`;
     case 'TRADE_RESPONDED': {
       const r = e.response;
       const what = r.status === 'countered' ? `counters: ${bagText(r.give)} for ${bagText(r.get)}` : r.status;

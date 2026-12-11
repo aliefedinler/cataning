@@ -142,7 +142,7 @@ export function Stepper({ value, max, onChange, label }: { value: number; max: n
   );
 }
 
-export function Modal({ title, children, onClose, wide }: { title: ReactNode; children: ReactNode; onClose?: () => void; wide?: boolean }) {
+export function Modal({ title, children, onClose, wide, className }: { title: ReactNode; children: ReactNode; onClose?: () => void; wide?: boolean; className?: string }) {
   const id = useId();
   const box = useRef<HTMLDivElement>(null);
   // Keyboard users land inside the dialog, Tab stays inside it, and focus goes back where it was on close.
@@ -173,7 +173,7 @@ export function Modal({ title, children, onClose, wide }: { title: ReactNode; ch
   }, []);
   return (
     <div className="modal-back" onClick={onClose ? (e) => e.target === e.currentTarget && onClose() : undefined}>
-      <div ref={box} className={`modal${wide ? ' wide' : ''}`} role="dialog" aria-modal="true" aria-labelledby={id} tabIndex={-1}>
+      <div ref={box} className={`modal${wide ? ' wide' : ''}${className ? ` ${className}` : ''}`} role="dialog" aria-modal="true" aria-labelledby={id} tabIndex={-1}>
         <header>
           <h2 id={id}>{title}</h2>
           {onClose && (
