@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { longestRoad, victoryPoints } from '../queries';
-import type { GameState } from '../types';
-import { act, coastPath, edit, give, mainPhase, pathEdges, placeBuilding, placeRoads, T } from './helpers';
+import type { GameEvent, GameState } from '../types';
+import { act, coastPath, edit, give, mainPhase, pathEdges, placeBuilding, placeRoads, setPhase, T } from './helpers';
 
 const ROAD = { timber: 1, clay: 1 };
 const SETTLEMENT = { timber: 1, clay: 1, wool: 1, grain: 1 };
@@ -90,6 +90,55 @@ describe('road award', () => {
   });
 });
 
+describe('road award ties are announced', () => {
+  const kept = (events: GameEvent[]) => events.filter((e) => e.type === 'AWARD_KEPT');
+
+  /** An edge off a middle vertex of the path: it adds a road without making the longest one longer. */
+  function spur(state: GameState, path: { edges: number[]; vertices: number[] }): number {
+    for (const k of [1, 2, 3, 4]) {
+      const e = T.vertices[path.vertices[k]!]!.edges.find((x) => !path.edges.includes(x) && state.roads[x] === null);
+      if (e !== undefined) return e;
+    }
+    throw new Error('no spur edge');
+  }
+
+  it('says so once when a player draws level, again after a new tie, and not when they pass', () => {
+    const mine = coastPath(6, 0);
+    const theirs = coastPath(7, 12);
+    let s = placeBuilding(mainPhase(1), 0, mine.vertices[0]!);
+    s = placeRoads(s, 0, mine.edges.slice(0, 5));
+    s = placeBuilding(s, 1, theirs.vertices[0]!);
+    s = placeRoads(s, 1, theirs.edges.slice(0, 4));
+    s = edit(s, (d) => {
+      d.awards.road = 0;
+    });
+
+    // Player 1 draws level at 5: player 0 keeps the award, and the event says so.
+    let r = act(give(s, 1, ROAD), { type: 'BUILD_ROAD', playerId: 1, edgeId: theirs.edges[4]! });
+    expect(r.state.awards.road).toBe(0);
+    expect(kept(r.events)).toEqual([{ type: 'AWARD_KEPT', award: 'road', holder: 0, challenger: 1, count: 5 }]);
+
+    // Another road that leaves them level is not a new tie.
+    r = act(give(r.state, 1, ROAD), { type: 'BUILD_ROAD', playerId: 1, edgeId: spur(r.state, theirs) });
+    expect(longestRoad(r.state, 1)).toBe(5);
+    expect(kept(r.events)).toEqual([]);
+
+    // The holder pulls ahead to 6: nothing to announce.
+    r = act(give(setPhase(r.state, { kind: 'main' }, 0), 0, ROAD), { type: 'BUILD_ROAD', playerId: 0, edgeId: mine.edges[5]! });
+    expect(kept(r.events)).toEqual([]);
+
+    // Player 1 draws level again at 6: still a tie, still the holder's.
+    r = act(give(setPhase(r.state, { kind: 'main' }, 1), 1, ROAD), { type: 'BUILD_ROAD', playerId: 1, edgeId: theirs.edges[5]! });
+    expect(r.state.awards.road).toBe(0);
+    expect(kept(r.events)).toEqual([{ type: 'AWARD_KEPT', award: 'road', holder: 0, challenger: 1, count: 6 }]);
+
+    // 7 beats 6: the award moves, and there is no tie to announce.
+    r = act(give(r.state, 1, ROAD), { type: 'BUILD_ROAD', playerId: 1, edgeId: theirs.edges[6]! });
+    expect(r.state.awards.road).toBe(1);
+    expect(kept(r.events)).toEqual([]);
+  });
+});
+
 describe('road award after a road is cut', () => {
   /**
    * Player 0 holds the award with a 7-edge coastal road. Player 1 builds a
@@ -143,5 +192,6 @@ describe('road award after a road is cut', () => {
     const r = act(s, { type: 'BUILD_SETTLEMENT', playerId: 1, vertexId: cut });
     expect(longestRoad(r.state, 0)).toBe(5);
     expect(r.state.awards.road).toBe(0);
+    expect(r.events).toContainEqual({ type: 'AWARD_KEPT', award: 'road', holder: 0, challenger: 2, count: 5 });
   });
 });

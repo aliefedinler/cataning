@@ -252,6 +252,10 @@ export function eventText(state: GameState, e: GameEvent): string | null {
       if (e.to === null) return bold(`${name} is set aside`);
       return bold(`${playerName(e.to)} takes ${name}${e.from !== null ? ` from ${playerName(e.from)}` : ''}`);
     }
+    case 'AWARD_KEPT': {
+      const what = e.award === 'road' ? `${e.count} roads` : `${e.count} Wardens`;
+      return `${playerName(e.challenger)} ties at ${what}; ${playerName(e.holder)} keeps ${AWARD_NAME[e.award]}`;
+    }
     case 'TURN_STARTED':
       return bold(`\n── Turn ${e.turn}: ${playerName(e.playerId)} ──`);
     case 'GAME_WON':

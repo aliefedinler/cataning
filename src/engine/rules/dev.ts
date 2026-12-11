@@ -3,7 +3,7 @@ import { COSTS } from '../constants';
 import { hasAnyRoadSpot, playerOf } from '../queries';
 import type { ActionOf, DevCard, GameState, RuleError } from '../types';
 import { must } from '../util';
-import { updateArmyAward } from './awards';
+import { armyScores, updateArmyAward } from './awards';
 import { err, requireTurn, setPhase, type Emit, type Handler } from './common';
 
 // ---------------------------------------------------------------------------
@@ -59,8 +59,9 @@ export const playWarden: Handler<ActionOf<'PLAY_WARDEN'>> = {
     return canPlay(state, a.playerId, 'warden');
   },
   apply(state, a, emit) {
+    const before = armyScores(state);
     const returnTo = markPlayed(state, a.playerId, 'warden', emit);
-    updateArmyAward(state, emit);
+    updateArmyAward(state, emit, before);
     setPhase(state, { kind: 'moveRobber', returnTo }, emit);
   },
 };

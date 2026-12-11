@@ -481,6 +481,117 @@ kbd {
   border: 1px solid #c9a443;
   margin-left: 4px;
 }
+/* What a player without the Grand Route needs to take it. */
+.award-need {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--muted);
+  margin-left: 4px;
+}
+
+/* The total is a button: it opens the breakdown under the player list. */
+button.vp {
+  padding: 2px 5px;
+  margin: -2px -5px -2px 0;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+}
+button.vp:hover:not(:disabled),
+.pcard.open button.vp {
+  background: rgba(90, 64, 40, 0.1);
+}
+
+/* How the total adds up: points on top, what earned them underneath. */
+.pscore {
+  display: flex;
+  align-items: flex-start;
+  justify-content: flex-end;
+  gap: 3px;
+  margin-top: 4px;
+  font-variant-numeric: tabular-nums;
+}
+.pscore .term {
+  display: grid;
+  justify-items: center;
+  min-width: 20px;
+  line-height: 1.1;
+}
+.pscore .term b {
+  font-size: 13px;
+}
+.pscore .term small {
+  display: flex;
+  align-items: center;
+  gap: 1px;
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.pscore .unknown b {
+  color: var(--muted);
+}
+.pscore .op {
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.3;
+}
+.picon {
+  fill: var(--pc);
+  stroke: #231a13;
+  stroke-width: 1;
+  stroke-linejoin: round;
+}
+
+.pdetail {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  width: 230px;
+  padding: 8px 10px 10px;
+  border-radius: 12px;
+  background: var(--paper-solid);
+  border: 1px solid var(--line);
+  box-shadow: 0 10px 30px rgba(60, 40, 20, 0.2);
+  font-size: 12px;
+}
+.pdetail-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 4px;
+}
+.pdetail-head b {
+  flex: 1;
+}
+.pdetail-head .close {
+  padding: 0 7px;
+  line-height: 1.4;
+  font-size: 16px;
+}
+.pdetail table {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+.pdetail td {
+  padding: 2px 0;
+}
+.pdetail td:last-child {
+  text-align: right;
+  font-weight: 700;
+}
+.pdetail .total td {
+  border-top: 1px solid var(--line);
+  padding-top: 4px;
+  font-weight: 800;
+}
+.pdetail p {
+  margin: 6px 0 0;
+  color: var(--muted);
+  line-height: 1.35;
+}
 
 .bottom {
   position: fixed;
@@ -880,7 +991,8 @@ kbd {
     top: 96px;
     width: 150px;
   }
-  .pstats {
+  .pstats,
+  .pscore {
     display: none;
   }
   .log {
@@ -917,6 +1029,10 @@ kbd {
   .pname small,
   .awards {
     display: none;
+  }
+  .pdetail {
+    left: 0;
+    width: auto;
   }
 }
 @media (max-height: 520px) {

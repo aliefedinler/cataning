@@ -1,10 +1,11 @@
-import { useEffect, useRef, useState } from 'react';
-import { constants, RESOURCES, type Action, type DevCard, type PlayerId, type Resource } from '../engine';
+import { Fragment, useEffect, useRef, useState } from 'react';
+import { constants, RESOURCES, type Action, type DevCard, type PlayerId, type PublicPlayerInfo, type Resource } from '../engine';
 import type { ClientSnapshot } from '../client';
 import { playerColor } from '../render';
 import { Bag, Die, ResourceCard, Swatch } from './components';
 import { can } from './game';
 import { AWARD_NAME, DEV_NAME, DEV_TEXT, ROBBER_NAME } from './names';
+import { pointTerms, roadTarget, type PointTerm } from './score';
 import { useSession, type BuildMode } from './store';
 import { describeEvent, type NameOf } from './text';
 
@@ -73,18 +74,128 @@ export function TopBar({ snap, viewer, name, isBot }: { snap: ClientSnapshot; vi
   );
 }
 
+const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+
+/** A term in words, for the breakdown table and screen readers. */
+function termText(t: PointTerm): string {
+  switch (t.kind) {
+    case 'settlements':
+      return `${plural(t.count, 'settlement', 'settlements')} × 1`;
+    case 'cities':
+      return `${plural(t.count, 'city', 'cities')} × 2`;
+    case 'road':
+      return AWARD_NAME.road;
+    case 'army':
+      return AWARD_NAME.army;
+    case 'monuments':
+      return `${plural(t.count, 'Monument', 'Monuments')} (hidden)`;
+    case 'hidden':
+      return `${plural(t.count, 'unplayed card', 'unplayed cards')}`;
+  }
+}
+
+/** Little house and city outlines in the player's color, like the pieces on the board. */
+function PieceIcon({ city }: { city?: boolean }) {
+  return (
+    <svg className="picon" viewBox="0 0 14 12" width="14" height="12" aria-hidden="true">
+      {city ? <path d="M1 11V7l3-2.5L7 7v4zM7 11V3.5l2-1.8 2 1.8V11z" /> : <path d="M2 11V6l5-4.5L12 6v5z" />}
+    </svg>
+  );
+}
+
+function termCaption(t: PointTerm) {
+  switch (t.kind) {
+    case 'settlements':
+      return (
+        <>
+          <PieceIcon />×{t.count}
+        </>
+      );
+    case 'cities':
+      return (
+        <>
+          <PieceIcon city />×{t.count}
+        </>
+      );
+    case 'road':
+      return 'Route';
+    case 'army':
+      return 'Watch';
+    case 'monuments':
+    case 'hidden':
+      return 'hidden';
+  }
+}
+
+/**
+ * The table that opens under the player list when a total is clicked: how the points
+ * add up, and where the player stands for the Grand Route.
+ */
+function PointsDetail({ p, who, terms, total, mine, target, onClose }: { p: PublicPlayerInfo; who: string; terms: PointTerm[]; total: number; mine: boolean; target: number; onClose: () => void }) {
+  const unknown = terms.find((t) => t.kind === 'hidden');
+  const holdsRoad = terms.some((t) => t.kind === 'road');
+  return (
+    <div className="pdetail" role="region" aria-label={`How ${who}'s points add up`}>
+      <div className="pdetail-head">
+        <Swatch p={p.id} size={18} />
+        <b>{who}</b>
+        <button type="button" className="close" onClick={onClose} aria-label="Close">
+          ×
+        </button>
+      </div>
+      <table>
+        <tbody>
+          {terms
+            .filter((t) => t.points !== null)
+            .map((t) => (
+              <tr key={t.kind}>
+                <td>{termText(t)}</td>
+                <td>{t.points}</td>
+              </tr>
+            ))}
+          <tr className="total">
+            <td>{mine ? 'Total' : 'Visible total'}</td>
+            <td>{total}</td>
+          </tr>
+        </tbody>
+      </table>
+      {unknown && (
+        <p>
+          {unknown.count === 1
+            ? 'Plus 1 more if their unplayed card is a Monument.'
+            : `Plus up to ${unknown.count} more if any of their ${unknown.count} unplayed cards are Monuments.`}
+        </p>
+      )}
+      <p>
+        {holdsRoad
+          ? `Holds the ${AWARD_NAME.road} with a road of ${p.longestRoad}. A tie keeps it; another player needs ${target}.`
+          : `${AWARD_NAME.road}: needs a road of ${target} (has ${p.longestRoad}).`}
+      </p>
+    </div>
+  );
+}
+
 export function Players({ snap, viewer, name, isBot }: { snap: ClientSnapshot; viewer: PlayerId | null; name: NameOf; isBot: (p: PlayerId) => boolean }) {
   const v = snap.view;
+  const [detail, setDetail] = useState<PlayerId | null>(null);
+  const target = roadTarget(v);
+  const holder = v.awards.road;
+  const total = (p: PublicPlayerInfo) => (p.id === viewer && v.me ? v.me.victoryPoints : p.publicVictoryPoints);
+  const shown = detail === null ? undefined : v.players[detail];
   return (
     <div className="players">
       {v.players.map((p) => {
         const mine = p.id === viewer && v.me;
-        const vp = mine ? v.me!.victoryPoints : p.publicVictoryPoints;
-        const hidden = mine ? v.me!.victoryPoints - p.publicVictoryPoints : 0;
+        const vp = total(p);
+        const hidden = mine ? vp - p.publicVictoryPoints : 0;
+        const terms = pointTerms(v, p.id);
+        const sum = `${vp} points${terms.length ? `: ${terms.map((t) => `${termText(t)}${t.points === null ? '' : ` (${t.points})`}`).join(' + ')}` : ''}`;
+        const holdsRoad = holder === p.id;
+        const open = detail === p.id;
         return (
           <div
             key={p.id}
-            className={`pcard${p.id === v.currentPlayer ? ' current' : ''}${p.id === snap.actor ? ' acting' : ''}`}
+            className={`pcard${p.id === v.currentPlayer ? ' current' : ''}${p.id === snap.actor ? ' acting' : ''}${open ? ' open' : ''}`}
             style={{ ['--pc' as string]: `#${playerColor(p.id).toString(16).padStart(6, '0')}` }}
           >
             <div className="ptop">
@@ -94,10 +205,18 @@ export function Players({ snap, viewer, name, isBot }: { snap: ClientSnapshot; v
                 {isBot(p.id) && <small> bot</small>}
                 {p.id === viewer && <small> you</small>}
               </span>
-              <span key={vp} className="vp bump" title={hidden ? `${hidden} hidden in your cards` : 'Victory points'}>
+              <button
+                type="button"
+                key={vp}
+                className="vp bump"
+                aria-expanded={open}
+                aria-label={`${sum}. Show how the points add up.`}
+                title={hidden ? `${hidden} hidden in your cards` : mine ? 'Victory points' : 'Visible points: hidden Monument cards can add more'}
+                onClick={() => setDetail(open ? null : p.id)}
+              >
                 {vp}
                 {hidden > 0 && <sup>*</sup>}
-              </span>
+              </button>
             </div>
             <div className="pstats">
               <span title="Cards in hand">🂠 {p.handSize}</span>
@@ -105,15 +224,45 @@ export function Players({ snap, viewer, name, isBot }: { snap: ClientSnapshot; v
               <span title="Longest road">⟿ {p.longestRoad}</span>
               <span title="Wardens played">⚑ {p.playedDev.warden}</span>
             </div>
-            {(v.awards.road === p.id || v.awards.army === p.id) && (
-              <div className="awards">
-                {v.awards.road === p.id && <span className="award">{AWARD_NAME.road} +2</span>}
-                {v.awards.army === p.id && <span className="award">{AWARD_NAME.army} +2</span>}
+            {terms.length > 0 && (
+              <div className="pscore" title={sum} aria-hidden="true">
+                {terms.map((t, i) => (
+                  <Fragment key={t.kind}>
+                    {i > 0 && <span className="op">+</span>}
+                    <span className={`term${t.points === null ? ' unknown' : ''}`}>
+                      <b>{t.points ?? '?'}</b>
+                      <small>{termCaption(t)}</small>
+                    </span>
+                  </Fragment>
+                ))}
               </div>
             )}
+            <div className="awards">
+              {holdsRoad ? (
+                <span className="award" title={`Longest road: ${p.longestRoad}. A tie keeps it here; another player needs ${target}.`}>
+                  {AWARD_NAME.road} · {p.longestRoad} · +2
+                </span>
+              ) : (
+                <span className="award-need" title={`A tie never takes the ${AWARD_NAME.road}: ${name(p.id)} needs a road of ${target}.`}>
+                  {AWARD_NAME.road}: needs {target}
+                </span>
+              )}
+              {v.awards.army === p.id && <span className="award">{AWARD_NAME.army} +2</span>}
+            </div>
           </div>
         );
       })}
+      {shown && (
+        <PointsDetail
+          p={shown}
+          who={name(shown.id)}
+          terms={pointTerms(v, shown.id)}
+          total={total(shown)}
+          mine={shown.id === viewer && v.me !== null}
+          target={target}
+          onClose={() => setDetail(null)}
+        />
+      )}
     </div>
   );
 }
